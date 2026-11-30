@@ -73,7 +73,6 @@ interface EvaluationPost {
   status?: string;
   members?: string[];
   statusUpdatedAt?: any;
-  lastCommentAt?: any;
   memberVotes?: MemberVotesMap;
   memberRoundEndsAt?: any;
   memberRoundOutcome?: string | null;
@@ -296,41 +295,6 @@ const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mo
         })
       );
 
-      // lastCommentAt 누락된 피드백 게시글은 최신 댓글 기준으로 보정
-      const needsLastCommentAt = rawPosts.filter(
-        post => post.category === 'feedback' && post.commentCount > 0 && !post.lastCommentAt
-      );
-      if (needsLastCommentAt.length > 0) {
-        await Promise.all(needsLastCommentAt.map(async (post) => {
-          try {
-            const commentQuery = query(
-              collection(db, 'comments'),
-              where('postId', '==', post.id),
-              orderBy('createdAt', 'desc'),
-              limit(1)
-            );
-            const commentSnapshot = await getDocs(commentQuery);
-            if (!commentSnapshot.empty) {
-              const latestComment = commentSnapshot.docs[0].data();
-              const latestCreatedAtRaw = latestComment.createdAt;
-              const latestCreatedAt = latestCreatedAtRaw?.toDate
-                ? latestCreatedAtRaw.toDate()
-                : (latestCreatedAtRaw instanceof Date
-                  ? latestCreatedAtRaw
-                  : (latestCreatedAtRaw ? new Date(latestCreatedAtRaw) : null));
-              if (latestCreatedAt) {
-                post.lastCommentAt = latestCreatedAtRaw ?? latestCreatedAt;
-                await updateDoc(firestoreDoc(db, 'posts', post.id), {
-                  lastCommentAt: latestCreatedAtRaw ?? latestCreatedAt
-                });
-              }
-            }
-          } catch (err) {
-            console.warn('피드백 게시글 lastCommentAt 보정 실패:', post.id, err);
-          }
-        }));
-      }
-
       // 오래된순·검색 중에는 숨김/분리 없이 전체 글을 대상으로 한다.
       // (검색 시 과거 완료글도 메인 결과에 바로 보이도록)
       const shouldIncludeAll = sortOrder === 'oldest' || Boolean(hasSearchTerm);
@@ -341,30 +305,14 @@ const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mo
             isJudgedCategory(post.category) && isJudgedCompletedStatus(post.status)
           );
 
-      // 합격/불합격 완료된 게시물 및 댓글이 달린 피드백 요청 게시물 숨김 처리
+      // 합격/불합격 완료된 평가글은 2일 뒤 메인 목록에서 내린다. 피드백 글은 유지한다.
       const now = new Date().getTime();
       const twoDaysInMs = 2 * 24 * 60 * 60 * 1000; // 2일을 밀리초로 변환
       
       let newPosts = shouldIncludeAll
         ? [...rawPosts]
         : rawPosts.filter(post => {
-            // 피드백 요청 카테고리 처리
-            if (post.category === 'feedback') {
-              // 피드백 요청: 마지막 댓글 기준 2일 경과 시 숨김 (commentCount와 무관하게 lastCommentAt 우선)
-              if (post.lastCommentAt) {
-                const lastCommentTime = post.lastCommentAt?.toDate 
-                  ? post.lastCommentAt.toDate().getTime() 
-                  : (post.lastCommentAt instanceof Date 
-                    ? post.lastCommentAt.getTime() 
-                    : new Date(post.lastCommentAt).getTime());
-                const daysSinceLastComment = now - lastCommentTime;
-                if (daysSinceLastComment >= twoDaysInMs) {
-                  return false; // 숨김 처리
-                }
-              }
-              // 댓글이 없거나 2일이 지나지 않았으면 표시
-              return true;
-            }
+            if (post.category === 'feedback') return true;
             
             // 버스킹 심사곡 / 재심사 처리
             // 합격·불합격·유지·삭제 처리된 경우
@@ -829,7 +777,7 @@ const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mo
       </div>
       <div className="board-info-banner">
         {isFeedbackBoard
-          ? '피드백을 받고 싶은 녹음을 올려 주세요. 마지막 댓글 후 2일이 지나면 목록에서 내려갑니다.'
+          ? '피드백을 받고 싶은 녹음을 올려 주세요.'
           : '신입은 오프1회 참여 후 평가게시판 업로드가 가능합니다'}
       </div>
       <div className="post-list">
