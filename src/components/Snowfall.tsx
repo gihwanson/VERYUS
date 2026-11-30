@@ -37,16 +37,17 @@ const Snowfall: React.FC = () => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width = 0;
     let height = 0;
+    let dpr = 1;
     let flakes: Flake[] = [];
     let frame = 0;
     let running = true;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.round(window.innerWidth);
+      height = Math.round(window.innerHeight);
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -56,14 +57,31 @@ const Snowfall: React.FC = () => {
       );
     };
 
+    const drawFlake = (flake: Flake) => {
+      const halo = flake.r * 1.85;
+      context.beginPath();
+      context.fillStyle = `rgba(206, 220, 232, ${flake.opacity * 0.2})`;
+      context.arc(flake.x, flake.y, halo, 0, Math.PI * 2);
+      context.fill();
+
+      context.beginPath();
+      context.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
+      context.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+      context.fill();
+    };
+
     const draw = () => {
       if (!running) return;
       frame = window.requestAnimationFrame(draw);
       if (document.hidden) return;
 
-      context.clearRect(0, 0, width, height);
-      context.shadowColor = 'rgba(55, 75, 110, 0.35)';
-      context.shadowBlur = 3;
+      // shadowBlur를 켠 채로 지우면 일부 환경에서 이전 프레임이
+      // 화면 중앙에 잔상으로 남는다. 그림자는 쓰지 않고 버퍼 전체를 지운다.
+      context.shadowBlur = 0;
+      context.shadowColor = 'transparent';
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       for (const flake of flakes) {
         flake.phase += flake.wobble;
@@ -82,10 +100,8 @@ const Snowfall: React.FC = () => {
           flake.opacity = next.opacity;
         }
 
-        context.beginPath();
-        context.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
-        context.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
-        context.fill();
+        if (flake.y + flake.r * 1.85 < 0) continue;
+        drawFlake(flake);
       }
     };
 
