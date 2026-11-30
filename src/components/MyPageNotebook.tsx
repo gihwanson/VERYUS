@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../firebase';
+import { formatBuskingRejectionLabel } from '../utils/evaluationMemberRound';
 import { 
   ArrowLeft, 
   Camera, 
@@ -90,6 +91,9 @@ interface Post {
   writerNickname?: string;
   status?: string;
   category?: string;
+  memberRoundOutcome?: string | null;
+  rejectionStage?: string | null;
+  memberRoundEndsAt?: unknown;
 }
 
 interface ActivityStats {
@@ -1879,7 +1883,9 @@ const MyPageNotebook: React.FC = () => {
                               : 'rgba(255, 255, 255, 0.8)'
                       }}
                     >
-                      상태: {post.status}
+                      상태: {post.category === 'busking' && post.status === '불합격'
+                        ? formatBuskingRejectionLabel(post)
+                        : post.status}
                     </div>
                   )}
 

@@ -27,6 +27,7 @@ import PullToRefresh from './PullToRefresh';
 import { getPublicRoleBadge, shouldShowPublicPosition } from '../utils/publicRoleBadge';
 import {
   MEMBER_FIRST_PASS_STATUS,
+  formatBuskingRejectionLabel,
   formatMemberRoundDday,
   ensureMemberRoundEndsAt,
   tryResolveExpiredMemberRound,
@@ -75,6 +76,8 @@ interface EvaluationPost {
   lastCommentAt?: any;
   memberVotes?: MemberVotesMap;
   memberRoundEndsAt?: any;
+  memberRoundOutcome?: string | null;
+  rejectionStage?: string | null;
   gradeBattleEndsAt?: any;
 }
 
@@ -91,6 +94,7 @@ type SortOrder = 'newest' | 'oldest';
 const POSTS_PER_PAGE = 10;
 const HIDDEN_COMPLETED_PER_PAGE = 10;
 const EVALUATION_LIST_STATE_KEY = 'veryus_evaluation_list_state_v1';
+const FEEDBACK_LIST_STATE_KEY = 'veryus_feedback_list_state_v1';
 
 const getCreatedAtMs = (value: any): number => {
   if (!value) return 0;
@@ -118,13 +122,16 @@ const getEvaluationStatusBadgeClass = (post: Pick<EvaluationPost, 'category' | '
 };
 
 const getEvaluationStatusLabel = (
-  post: Pick<EvaluationPost, 'category' | 'status'>,
+  post: Pick<EvaluationPost, 'category' | 'status' | 'memberRoundOutcome' | 'rejectionStage' | 'memberRoundEndsAt'>,
   fallback = '대기'
 ): string => {
   if (post.category === 'feedback') return '피드백';
   if (post.status === GRADE_BATTLE_STATUS_PENDING_ASSIGN) return GRADE_BATTLE_STATUS_PENDING_ASSIGN;
   if (post.status === GRADE_BATTLE_STATUS_ASSIGNED) return GRADE_BATTLE_STATUS_ASSIGNED;
   if (post.status === MEMBER_FIRST_PASS_STATUS) return '1차합격 / 너래평가대기';
+  if (post.category === 'busking' && post.status === '불합격') {
+    return formatBuskingRejectionLabel(post);
+  }
   return post.status || fallback;
 };
 
@@ -149,9 +156,12 @@ const isJudgedCategory = (category: string): boolean =>
 const getEvaluationPostCardClass = (post: Pick<EvaluationPost, 'category' | 'status'>): string =>
   `post-card post-card--eval-${getEvaluationStatusBadgeClass(post)}`;
 
-const EvaluationPostList: React.FC = () => {
+const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mode = 'evaluation' }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const isFeedbackBoard = mode === 'feedback';
+  const listPath = isFeedbackBoard ? '/feedback' : '/evaluation';
+  const listStateKey = isFeedbackBoard ? FEEDBACK_LIST_STATE_KEY : EVALUATION_LIST_STATE_KEY;
   const persistedStateRef = useRef<{ searchTerm?: string; sortOrder?: SortOrder; scrollY?: number; lastViewedPostId?: string } | null>(null);
   const restoredScrollYRef = useRef<number | null>(null);
   const pendingRestoreScrollYRef = useRef<number | null>(null);
@@ -160,7 +170,7 @@ const EvaluationPostList: React.FC = () => {
   const allowPersistRef = useRef(false);
   if (persistedStateRef.current === null) {
     try {
-      const raw = sessionStorage.getItem(EVALUATION_LIST_STATE_KEY);
+      const raw = sessionStorage.getItem(listStateKey);
       persistedStateRef.current = raw ? JSON.parse(raw) : {};
     } catch {
       persistedStateRef.current = {};
@@ -234,7 +244,11 @@ const EvaluationPostList: React.FC = () => {
         createdAt: getCreatedAtMs(doc.data().createdAt)
       })) as EvaluationPost[];
 
-      // 기존 대기 버스킹: 마감 없으면 지금부터 D-3 부여, 만료된 글은 과반수 확정
+      rawPosts = rawPosts.filter((post) =>
+        isFeedbackBoard ? post.category === 'feedback' : post.category !== 'feedback'
+      );
+
+      // 기존 대기 버스킹: 마감 없으면 지금부터 D-3 부여, 만료된 글은 좋아요 70% 기준으로 확정
       await Promise.all(
         rawPosts.map(async (post) => {
           if (post.category !== 'busking' || (post.status && post.status !== '대기')) return;
@@ -251,6 +265,8 @@ const EvaluationPostList: React.FC = () => {
             if (nextStatus) {
               post.status = nextStatus;
               post.statusUpdatedAt = new Date();
+              post.memberRoundOutcome = nextStatus === '불합격' ? 'fail' : 'pass';
+              if (nextStatus === '불합격') post.rejectionStage = 'first';
             }
           } catch (err) {
             console.warn('1차 심사 처리 실패:', post.id, err);
@@ -532,7 +548,7 @@ const EvaluationPostList: React.FC = () => {
       setLoading(false);
       setIsLoadingMore(false);
     }
-  }, [isLoadingMore, lastVisible, searchTerm, sortOrder]);
+  }, [isFeedbackBoard, isLoadingMore, lastVisible, searchTerm, sortOrder]);
 
   useEffect(() => {
     const userString = localStorage.getItem('veryus_user');
@@ -549,7 +565,7 @@ const EvaluationPostList: React.FC = () => {
     try {
       if (!allowPersistRef.current) return;
       sessionStorage.setItem(
-        EVALUATION_LIST_STATE_KEY,
+        listStateKey,
         JSON.stringify({
           searchTerm,
           sortOrder,
@@ -685,7 +701,7 @@ const EvaluationPostList: React.FC = () => {
     try {
       setLastViewedPostId(postId);
       sessionStorage.setItem(
-        EVALUATION_LIST_STATE_KEY,
+        listStateKey,
         JSON.stringify({
           searchTerm,
           sortOrder,
@@ -696,7 +712,7 @@ const EvaluationPostList: React.FC = () => {
     } catch {
       // ignore
     }
-    navigate(`/evaluation/${postId}`);
+    navigate(`${listPath}/${postId}`);
   };
 
   const handleWritePost = () => {
@@ -705,7 +721,7 @@ const EvaluationPostList: React.FC = () => {
       navigate('/login');
       return;
     }
-    navigate('/evaluation/write');
+    navigate(`${listPath}/write`);
   };
 
   const handleLoadMoreHiddenCompleted = async () => {
@@ -770,7 +786,7 @@ const EvaluationPostList: React.FC = () => {
         <div className="search-container">
           <h1 className="board-title">
             <Star size={28} />
-            평가게시판
+            {isFeedbackBoard ? '피드백 게시판' : '평가게시판'}
           </h1>
           <form onSubmit={handleSearch} className="search-form">
             <input
@@ -812,7 +828,9 @@ const EvaluationPostList: React.FC = () => {
         </div>
       </div>
       <div className="board-info-banner">
-        신입은 오프1회 참여 후 평가게시판 업로드가 가능합니다
+        {isFeedbackBoard
+          ? '피드백을 받고 싶은 녹음을 올려 주세요. 마지막 댓글 후 2일이 지나면 목록에서 내려갑니다.'
+          : '신입은 오프1회 참여 후 평가게시판 업로드가 가능합니다'}
       </div>
       <div className="post-list">
         {loading ? (

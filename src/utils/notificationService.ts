@@ -528,7 +528,14 @@ export class NotificationService {
     });
   }
 
-  static async createRejectionNotification(toUid: string, postId: string, postTitle: string, postType: string = 'evaluation') {
+  static async createRejectionNotification(
+    toUid: string,
+    postId: string,
+    postTitle: string,
+    postType: string = 'evaluation',
+    rejectionStage?: 'first' | 'second'
+  ) {
+    const roundText = rejectionStage === 'first' ? '1차 ' : rejectionStage === 'second' ? '2차 ' : '';
     return this.createNotification({
       type: 'rejection',
       toUid,
@@ -536,7 +543,7 @@ export class NotificationService {
       postId,
       postTitle,
       postType: postType as any,
-      message: `"${postTitle}" 게시글이 불합격되었습니다.`
+      message: `"${postTitle}" 게시글이 ${roundText}불합격되었습니다.`
     });
   }
 

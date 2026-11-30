@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { ArrowLeft, Save, Edit } from 'lucide-react';
@@ -28,6 +28,7 @@ interface EvaluationPost {
 const EvaluationPostEdit: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [post, setPost] = useState<EvaluationPost | null>(null);
   const [title, setTitle] = useState('');
@@ -36,6 +37,15 @@ const EvaluationPostEdit: React.FC = () => {
   const [members, setMembers] = useState<string[]>(['']);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const listPath = post?.category === 'feedback' ? '/feedback' : '/evaluation';
+
+  useEffect(() => {
+    if (!post?.id) return;
+    const onFeedbackRoute = location.pathname.startsWith('/feedback');
+    const isFeedbackPost = post.category === 'feedback';
+    if (onFeedbackRoute === isFeedbackPost) return;
+    navigate(`${isFeedbackPost ? '/feedback' : '/evaluation'}/edit/${post.id}`, { replace: true });
+  }, [post, location.pathname, navigate]);
 
   useEffect(() => {
     const userString = localStorage.getItem('veryus_user');
@@ -112,7 +122,7 @@ const EvaluationPostEdit: React.FC = () => {
       }
       await updateDoc(doc(db, 'posts', post.id), updateData);
       alert('게시글이 수정되었습니다.');
-      navigate(`/evaluation/${post.id}`);
+      navigate(`${listPath}/${post.id}`);
     } catch (error) {
       console.error('게시글 수정 오류:', error);
       alert('게시글 수정 중 오류가 발생했습니다.');
@@ -125,7 +135,7 @@ const EvaluationPostEdit: React.FC = () => {
     return (
       <div className="error-container">
         <p>{error}</p>
-        <button onClick={() => navigate('/evaluation')}>목록으로 돌아가기</button>
+        <button onClick={() => navigate(listPath)}>목록으로 돌아가기</button>
       </div>
     );
   }
@@ -142,7 +152,7 @@ const EvaluationPostEdit: React.FC = () => {
     return (
       <div className="error-container">
         <p>수정 권한이 없습니다.</p>
-        <button onClick={() => navigate('/evaluation')}>목록으로 돌아가기</button>
+        <button onClick={() => navigate(listPath)}>목록으로 돌아가기</button>
       </div>
     );
   }

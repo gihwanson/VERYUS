@@ -28,6 +28,8 @@ const Signup: React.FC = () => {
   const [emailAvailable, setEmailAvailable] = useState(false);
   const [checkingNickname, setCheckingNickname] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
+  const [nicknameFeedback, setNicknameFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [emailFeedback, setEmailFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const navigate = useNavigate();
@@ -48,10 +50,12 @@ const Signup: React.FC = () => {
     if (name === 'nickname') {
       setNicknameChecked(false);
       setNicknameAvailable(false);
+      setNicknameFeedback(null);
     }
     if (name === 'email') {
       setEmailChecked(false);
       setEmailAvailable(false);
+      setEmailFeedback(null);
     }
   }, [error, success]);
 
@@ -68,13 +72,24 @@ const Signup: React.FC = () => {
   };
 
   const checkNicknameAvailability = async () => {
-    const nick = formData.nickname.trim();
-    if (!nick) { setError('닉네임을 입력해주세요.'); return; }
-    if (nick.length < 2 || nick.length > 20) {
-      setError('닉네임은 2자 이상 20자 이하로 입력해주세요.');
+    const nick = (nicknameInputRef.current?.value ?? formData.nickname).trim();
+    if (nick !== formData.nickname) {
+      setFormData(prev => ({ ...prev, nickname: nick }));
+    }
+    if (!nick) {
+      setNicknameAvailable(false);
+      setNicknameChecked(false);
+      setNicknameFeedback({ type: 'error', text: '닉네임을 입력해주세요.' });
+      return;
+    }
+    if (nick.length < 2 || nick.length > 5) {
+      setNicknameAvailable(false);
+      setNicknameChecked(false);
+      setNicknameFeedback({ type: 'error', text: '닉네임은 2자 이상 5자 이하로 입력해주세요.' });
       return;
     }
     setCheckingNickname(true);
+    setNicknameFeedback(null);
     setError(''); setSuccess('');
     try {
       const q = query(collection(db, 'users'), where('nickname', '==', nick));
@@ -82,25 +97,41 @@ const Signup: React.FC = () => {
       if (snap.empty) {
         setNicknameAvailable(true);
         setNicknameChecked(true);
-        setSuccess('사용 가능한 닉네임입니다.');
+        setNicknameFeedback({ type: 'success', text: '사용 가능한 닉네임입니다.' });
       } else {
         setNicknameAvailable(false);
         setNicknameChecked(false);
-        setError('이미 사용 중인 닉네임입니다.');
+        setNicknameFeedback({ type: 'error', text: '이미 사용 중인 닉네임입니다.' });
       }
     } catch {
-      setError('닉네임 중복 확인 중 오류가 발생했습니다.');
+      setNicknameAvailable(false);
+      setNicknameChecked(false);
+      setNicknameFeedback({ type: 'error', text: '닉네임 중복 확인 중 오류가 발생했습니다.' });
     } finally {
       setCheckingNickname(false);
     }
   };
 
   const checkEmailAvailability = async () => {
-    const email = formData.email.trim().toLowerCase();
-    if (!email) { setError('이메일을 입력해주세요.'); return; }
+    const email = (emailInputRef.current?.value ?? formData.email).trim().toLowerCase();
+    if (email !== formData.email) {
+      setFormData(prev => ({ ...prev, email }));
+    }
+    if (!email) {
+      setEmailAvailable(false);
+      setEmailChecked(false);
+      setEmailFeedback({ type: 'error', text: '이메일을 입력해주세요.' });
+      return;
+    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) { setError('올바른 이메일 형식이 아닙니다.'); return; }
+    if (!emailRegex.test(email)) {
+      setEmailAvailable(false);
+      setEmailChecked(false);
+      setEmailFeedback({ type: 'error', text: '올바른 이메일 형식이 아닙니다.' });
+      return;
+    }
     setCheckingEmail(true);
+    setEmailFeedback(null);
     setError(''); setSuccess('');
     try {
       const q = query(collection(db, 'users'), where('email', '==', email));
@@ -108,14 +139,16 @@ const Signup: React.FC = () => {
       if (snap.empty) {
         setEmailAvailable(true);
         setEmailChecked(true);
-        setSuccess('사용 가능한 이메일입니다.');
+        setEmailFeedback({ type: 'success', text: '사용 가능한 이메일입니다.' });
       } else {
         setEmailAvailable(false);
         setEmailChecked(false);
-        setError('이미 사용 중인 이메일입니다.');
+        setEmailFeedback({ type: 'error', text: '이미 사용 중인 이메일입니다.' });
       }
     } catch {
-      setError('이메일 중복 확인 중 오류가 발생했습니다.');
+      setEmailAvailable(false);
+      setEmailChecked(false);
+      setEmailFeedback({ type: 'error', text: '이메일 중복 확인 중 오류가 발생했습니다.' });
     } finally {
       setCheckingEmail(false);
     }
@@ -160,8 +193,8 @@ const Signup: React.FC = () => {
     const isValidCode = await validateInviteCode(inviteCode);
     if (!isValidCode) { setError('가입코드가 올바르지 않습니다.'); return; }
 
-    if (!nicknameTrim || nicknameTrim.length < 2 || nicknameTrim.length > 20) {
-      setError('닉네임은 2자 이상 20자 이하로 입력해주세요.'); return;
+    if (!nicknameTrim || nicknameTrim.length < 2 || nicknameTrim.length > 5) {
+      setError('닉네임은 2자 이상 5자 이하로 입력해주세요.'); return;
     }
     if (!nicknameChecked || !nicknameAvailable) {
       setError('닉네임 중복확인을 완료해주세요.'); return;
@@ -336,6 +369,8 @@ const Signup: React.FC = () => {
           <div className="signup-notice">
             ※ 닉네임 칸에는 닉네임만 입력해주세요. (예: `홍길동`)
             <br />
+            ※ 닉네임은 5글자를 넘기면 가입할 수 없습니다.
+            <br />
             ※ `닉네임/생년/성별/사는지역` 형태로 입력하지 말아주세요.
           </div>
           <div className="input-group signup-nickname-row">
@@ -349,18 +384,27 @@ const Signup: React.FC = () => {
               placeholder="닉네임"
               className="login-input"
               required
-              maxLength={20}
+              maxLength={5}
               disabled={isLoading}
             />
             <button
               type="button"
-              onClick={checkNicknameAvailability}
-              disabled={checkingNickname || isLoading || !formData.nickname.trim()}
+              onPointerDown={(event) => {
+                // 한글 조합 중 첫 클릭이 글자 확정에만 쓰이고 버튼이 눌리지 않는 것을 막는다.
+                event.preventDefault();
+              }}
+              onClick={() => { void checkNicknameAvailability(); }}
+              disabled={checkingNickname || isLoading}
               className="nickname-check-button"
             >
               {checkingNickname ? '확인중...' : nicknameChecked && nicknameAvailable ? '✓ 확인완료' : '중복확인'}
             </button>
           </div>
+          {nicknameFeedback && (
+            <div className={nicknameFeedback.type === 'error' ? 'error-message' : 'success-message'}>
+              {nicknameFeedback.text}
+            </div>
+          )}
 
           {/* 이메일 + 중복확인 */}
           <div className="input-group signup-nickname-row">
@@ -387,6 +431,11 @@ const Signup: React.FC = () => {
               {checkingEmail ? '확인중...' : emailChecked && emailAvailable ? '✓ 확인완료' : '중복확인'}
             </button>
           </div>
+          {emailFeedback && (
+            <div className={emailFeedback.type === 'error' ? 'error-message' : 'success-message'}>
+              {emailFeedback.text}
+            </div>
+          )}
 
           {/* 비밀번호 */}
           <div className="input-group password-group">

@@ -464,7 +464,8 @@
   .boards-cross-layout .bubble-top-right,
   .boards-cross-layout .bubble-bottom-left,
   .boards-cross-layout .bubble-bottom-right,
-  .boards-cross-layout .bubble-center {
+  .boards-cross-layout .bubble-center,
+  .boards-cross-layout .bubble-feedback {
     position: static;
     top: auto;
     left: auto;
@@ -566,6 +567,14 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 3;
+}
+
+.bubble-feedback {
+  position: absolute;
+  left: 50%;
+  bottom: -76px;
+  transform: translateX(-50%);
+  z-index: 2;
 }
 
 .bubble-button.bubble-center:hover {
@@ -758,7 +767,8 @@
   .bubble-top-right,
   .bubble-bottom-left,
   .bubble-bottom-right,
-  .bubble-center {
+  .bubble-center,
+  .bubble-feedback {
     position: static;
     top: auto;
     left: auto;

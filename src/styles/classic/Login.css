@@ -272,9 +272,10 @@
   width: 100%;
 }
 
-.signup-nickname-row {
+.input-group.signup-nickname-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: var(--space-sm);
 }

@@ -15,7 +15,7 @@ export interface SearchResult {
   title: string;
   content: string;
   author: string;
-  boardType: 'free' | 'recording' | 'evaluation' | 'partner' | 'chorus' | 'newcomer';
+  boardType: 'free' | 'recording' | 'evaluation' | 'feedback' | 'partner' | 'chorus' | 'newcomer';
   createdAt: any;
   tags?: string[];
   score?: number;
@@ -37,6 +37,7 @@ const BOARD_TYPE_MAPPING: Record<string, string[]> = {
   'free': ['free'],
   'recording': ['recording'],
   'evaluation': ['evaluation'],
+  'feedback': ['evaluation'],
   'partner': ['partner'],
   'chorus': ['chorus'],
   'newcomer': ['newcomer']
@@ -139,11 +140,23 @@ const filterAndSortResults = (
   searchQuery: string,
   filters: SearchFilters
 ): SearchResult[] => {
-  let filteredResults = allResults;
+  let filteredResults = allResults.map((result) => {
+    const category = (result as SearchResult & { category?: string }).category;
+    if (result.boardType === 'evaluation' && category === 'feedback') {
+      return { ...result, boardType: 'feedback' as const };
+    }
+    return result;
+  });
+
+  if (filters.boardType === 'evaluation') {
+    filteredResults = filteredResults.filter((result) => result.boardType === 'evaluation');
+  } else if (filters.boardType === 'feedback') {
+    filteredResults = filteredResults.filter((result) => result.boardType === 'feedback');
+  }
   
   // 검색어 필터링
   if (searchQuery.trim()) {
-    filteredResults = allResults.filter(result => 
+    filteredResults = filteredResults.filter(result => 
       isMatchingText(result.title, searchQuery) ||
       isMatchingText(result.content, searchQuery) ||
       isMatchingText(result.author, searchQuery)

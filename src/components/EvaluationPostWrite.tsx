@@ -29,8 +29,10 @@ interface User {
   position?: string;
 }
 
-const EvaluationPostWrite: React.FC = () => {
+const EvaluationPostWrite: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mode = 'evaluation' }) => {
   const navigate = useNavigate();
+  const isFeedbackBoard = mode === 'feedback';
+  const listPath = isFeedbackBoard ? '/feedback' : '/evaluation';
   const [user, setUser] = useState<User | null>(null);
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
@@ -42,7 +44,7 @@ const EvaluationPostWrite: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [displayFileName, setDisplayFileName] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [category, setCategory] = useState('busking');
+  const [category, setCategory] = useState(isFeedbackBoard ? 'feedback' : 'busking');
   const [members, setMembers] = useState<string[]>(['']);
   const [showNoticeModal, setShowNoticeModal] = useState(false);
   const [memberCandidates, setMemberCandidates] = useState<UserMention[]>([]);
@@ -50,8 +52,7 @@ const EvaluationPostWrite: React.FC = () => {
   const categoryOptions = [
     { id: 'busking', name: '버스킹심사곡' },
     { id: 'gradeBattle', name: '등급전' },
-    { id: 'rejudge', name: '재심사' },
-    { id: 'feedback', name: '피드백요청' }
+    { id: 'rejudge', name: '재심사' }
   ];
   const requiresMembers = category === 'busking' || category === 'rejudge';
 
@@ -397,7 +398,7 @@ const EvaluationPostWrite: React.FC = () => {
       } else {
         alert('피드백심사 글이 업로드되었습니다!');
       }
-      navigate('/evaluation');
+      navigate(listPath);
     } catch (error) {
       console.error('평가글 업로드 오류:', error);
       alert('평가글 업로드 중 오류가 발생했습니다.');
@@ -410,20 +411,25 @@ const EvaluationPostWrite: React.FC = () => {
     <div className="board-container eval-post-write-page">
       <div className="eval-post-write">
         <header className="eval-post-write__top">
-          <button type="button" className="eval-post-write__back" onClick={() => navigate('/evaluation')}>
+          <button type="button" className="eval-post-write__back" onClick={() => navigate(listPath)}>
             <ArrowLeft size={20} strokeWidth={2.25} aria-hidden />
             목록으로
           </button>
           <div className="eval-post-write__title-wrap">
             <Mic className="eval-post-write__title-icon" size={26} strokeWidth={2} aria-hidden />
             <div>
-              <h1 className="eval-post-write__title">평가글 작성</h1>
-              <p className="eval-post-write__subtitle">오디오 파일과 곡 정보를 입력한 뒤 등록하면 심사 대기 상태로 올라갑니다.</p>
+              <h1 className="eval-post-write__title">{isFeedbackBoard ? '피드백글 작성' : '평가글 작성'}</h1>
+              <p className="eval-post-write__subtitle">
+                {isFeedbackBoard
+                  ? '오디오 파일과 곡 정보를 입력한 뒤 등록하면 피드백 요청으로 올라갑니다.'
+                  : '오디오 파일과 곡 정보를 입력한 뒤 등록하면 심사 대기 상태로 올라갑니다.'}
+              </p>
             </div>
           </div>
         </header>
 
         <main className="write-form eval-post-write__form">
+          {!isFeedbackBoard && (
           <section className="eval-post-write__section" aria-labelledby="eval-type-label">
             <span id="eval-type-label" className="eval-post-write__section-label">
               유형
@@ -443,6 +449,7 @@ const EvaluationPostWrite: React.FC = () => {
               ))}
             </div>
           </section>
+          )}
 
           <section className="eval-post-write__section">
             <label htmlFor="eval-post-title" className="eval-post-write__section-label">
@@ -598,7 +605,7 @@ const EvaluationPostWrite: React.FC = () => {
             <button
               type="button"
               className="cancel-button eval-post-write__cancel"
-              onClick={() => navigate('/evaluation')}
+              onClick={() => navigate(listPath)}
               disabled={loading}
             >
               <X size={18} aria-hidden />

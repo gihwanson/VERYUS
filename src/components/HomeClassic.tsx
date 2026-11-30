@@ -32,7 +32,7 @@ interface BoardItem {
   icon: React.FC<{ size?: number }>;
   path: string;
   color: string;
-  boardType: 'free' | 'recording' | 'evaluation' | 'hallOfFame' | 'partner' | 'chorus';
+  boardType: 'free' | 'recording' | 'evaluation' | 'feedback' | 'hallOfFame' | 'partner' | 'chorus';
   layoutClass: string;
   slug: string;
 }
@@ -73,6 +73,15 @@ const BOARDS: BoardItem[] = [
     boardType: 'evaluation',
     layoutClass: 'bubble-bottom-left',
     slug: 'evaluation'
+  },
+  {
+    name: '피드백 게시판',
+    icon: () => <span className="board-emoji">💬</span>,
+    path: '/feedback',
+    color: '#86efac',
+    boardType: 'feedback',
+    layoutClass: 'bubble-feedback',
+    slug: 'feedback'
   },
   {
     name: '이어 부르기',

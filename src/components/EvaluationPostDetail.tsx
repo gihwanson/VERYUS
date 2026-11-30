@@ -64,6 +64,8 @@ import {
   isBlockedFromMemberVote,
   isBuskingMemberRoundOpen,
   listMemberVotes,
+  formatBuskingRejectionBanner,
+  getBuskingRejectionStage,
   tryResolveExpiredMemberRound,
   type MemberVoteChoice,
   type MemberVotesMap,
@@ -113,6 +115,8 @@ interface EvaluationPost {
   members?: string[];
   memberVotes?: MemberVotesMap;
   memberRoundEndsAt?: any;
+  memberRoundOutcome?: string | null;
+  rejectionStage?: string | null;
   gradeBattleEndsAt?: any;
   assignedMemberGrade?: string;
 }
@@ -142,6 +146,14 @@ const EvaluationPostDetail: React.FC = () => {
   const memberRoundResolvingRef = useRef(false);
   const { isPlaying: isGlobalPlaying, pause: pauseGlobal, play: playGlobal, currentIdx: globalIdx } = useAudioPlayer();
   const location = useLocation();
+  const listPath = post?.category === 'feedback' ? '/feedback' : '/evaluation';
+  useEffect(() => {
+    if (!post?.id) return;
+    const onFeedbackRoute = location.pathname.startsWith('/feedback');
+    const isFeedbackPost = post.category === 'feedback';
+    if (onFeedbackRoute === isFeedbackPost) return;
+    navigate(`${isFeedbackPost ? '/feedback' : '/evaluation'}/${post.id}`, { replace: true });
+  }, [post, location.pathname, navigate]);
   // 글로벌 플레이리스트 상태 기억용
   const globalStateRef = React.useRef<{idx: number, wasPlaying: boolean}>({idx: 0, wasPlaying: false});
   const postBodySkinClass = usePostBodySkinClass({ writerUid: post?.writerUid, writerNickname: post?.writerNickname });
@@ -328,7 +340,7 @@ const EvaluationPostDetail: React.FC = () => {
     setHasFullyListened(true);
   }, [post?.id]);
 
-  // 기존 대기곡: 1차 마감이 없으면 지금부터 3일(D-3) 부여 → 이후 만료 시 과반수 확정
+  // 기존 대기곡: 1차 마감이 없으면 지금부터 3일(D-3) 부여 → 이후 만료 시 좋아요 70% 기준으로 확정
   useEffect(() => {
     if (!post?.id || post.category !== 'busking') return;
     if (post.status && post.status !== '대기') return;
@@ -509,7 +521,7 @@ const EvaluationPostDetail: React.FC = () => {
     try {
       await deleteDoc(doc(db, 'posts', post.id));
       alert('게시글이 삭제되었습니다.');
-      navigate('/evaluation');
+      navigate(listPath);
     } catch (error) {
       console.error('게시글 삭제 오류:', error);
       alert('게시글 삭제 중 오류가 발생했습니다.');
@@ -526,14 +538,14 @@ const EvaluationPostDetail: React.FC = () => {
       alert('수정 권한이 없습니다.');
       return;
     }
-    navigate(`/evaluation/edit/${post.id}`);
+    navigate(`${listPath}/edit/${post.id}`);
   };
 
   if (error) {
     return (
       <div className="error-container">
         <p>{error}</p>
-        <button onClick={() => navigate('/evaluation', { state: { preserveScroll: true } })}>목록으로 돌아가기</button>
+        <button onClick={() => navigate(listPath, { state: { preserveScroll: true } })}>목록으로 돌아가기</button>
       </div>
     );
   }
@@ -556,7 +568,7 @@ const EvaluationPostDetail: React.FC = () => {
               if (window.audioPlayerRef && !window.audioPlayerRef.paused) {
                 window.audioPlayerRef.pause();
               }
-              navigate('/evaluation', { state: { preserveScroll: true } });
+              navigate(listPath, { state: { preserveScroll: true } });
             }}
           >
             <ArrowLeft size={20} />
@@ -646,7 +658,7 @@ const EvaluationPostDetail: React.FC = () => {
             {/* 상태별 안내문구 */}
             {post.status === '불합격' && (
               <div style={{marginBottom: 12, color: '#F43F5E', fontWeight: 700, fontSize: '1.08rem', background:'#FFF1F2', borderRadius:12, padding:'10px 18px', textAlign:'center'}}>
-                해당 곡은 불합격처리 되었습니다
+                {formatBuskingRejectionBanner(post)}
               </div>
             )}
             {post.status === '합격' && (
@@ -914,16 +926,20 @@ const EvaluationPostDetail: React.FC = () => {
                         ) : (
                           <div style={{ textAlign: 'center', color: '#94A3B8', fontSize: '0.88rem' }}>
                             {post.status === MEMBER_FIRST_PASS_STATUS
-                              ? '1차 심사 종료 · 좋아요 과반 → 너래 평가대기'
+                              ? '1차 심사 종료 · 좋아요 70% 이상 → 너래 평가대기'
                               : post.status === '불합격'
-                                ? '1차 심사 결과 아쉬워요 과다로 불합격이 반영되었습니다'
+                                ? getBuskingRejectionStage(post) === 'first'
+                                  ? '1차 심사 결과 좋아요가 70% 미만이라 1차 불합격이 반영되었습니다'
+                                  : getBuskingRejectionStage(post) === 'second'
+                                    ? '최종 심사에서 2차 불합격이 반영되었습니다'
+                                    : '불합격이 반영되었습니다'
                                 : post.status === '합격'
                                   ? '최종 합격 처리된 곡입니다'
                                   : '멤버 1차 심사가 종료되었습니다'}
                           </div>
                         )}
                         <div style={{ marginTop: 8, textAlign: 'center', fontSize: '0.78rem', color: '#94A3B8' }}>
-                          1차 심사는 3일간 진행됩니다. 마감 시 좋아요가 더 많으면 1차 합격, 아쉬워요가 더 많거나 동률이면 불합격 처리됩니다.
+                          1차 심사는 3일간 진행됩니다. 마감 시 좋아요가 전체 평가의 70% 이상이면 1차 합격, 70% 미만이면 불합격 처리됩니다.
                         </div>
                       </>
                     );
@@ -1049,9 +1065,10 @@ const EvaluationPostDetail: React.FC = () => {
                           // 게시글 상태 업데이트
                           await updateDoc(doc(db, 'posts', post.id), { 
                             status: '불합격',
-                            statusUpdatedAt: new Date()
+                            statusUpdatedAt: new Date(),
+                            rejectionStage: 'second'
                           });
-                          setPost(p=>p ? { ...p, status: '불합격' } : p);
+                          setPost(p=>p ? { ...p, status: '불합격', rejectionStage: 'second' } : p);
 
                           // 연결된 합격곡 삭제
                           const approvedQuery = query(
@@ -1068,7 +1085,8 @@ const EvaluationPostDetail: React.FC = () => {
                             post.writerUid,
                             post.id,
                             post.title,
-                            'evaluation'
+                            'evaluation',
+                            'second'
                           );
 
                           // 듀엣 파트너들에게도 불합격 알림 전송
@@ -1081,7 +1099,8 @@ const EvaluationPostDetail: React.FC = () => {
                                     memberUid,
                                     post.id,
                                     post.title,
-                                    'evaluation'
+                                    'evaluation',
+                                    'second'
                                   );
                                 }
                               }
@@ -1103,9 +1122,10 @@ const EvaluationPostDetail: React.FC = () => {
                       try {
                         await updateDoc(doc(db, 'posts', post.id), { 
                           status: nextStatus,
-                          statusUpdatedAt: new Date()
+                          statusUpdatedAt: new Date(),
+                          ...(nextStatus === '불합격' ? { rejectionStage: 'second' } : {})
                         });
-                        setPost(p=>p ? { ...p, status: nextStatus } : p);
+                        setPost(p=>p ? { ...p, status: nextStatus, ...(nextStatus === '불합격' ? { rejectionStage: 'second' } : {}) } : p);
 
                         if (nextStatus === '합격') {
                           const approvedSongsBeforeSnap = await getDocs(collection(db, 'approvedSongs'));
@@ -1190,7 +1210,8 @@ const EvaluationPostDetail: React.FC = () => {
                             post.writerUid,
                             post.id,
                             post.title,
-                            'evaluation'
+                            'evaluation',
+                            'second'
                           );
 
                           if (Array.isArray(post.members) && post.members.length > 0) {
@@ -1202,7 +1223,8 @@ const EvaluationPostDetail: React.FC = () => {
                                     memberUid,
                                     post.id,
                                     post.title,
-                                    'evaluation'
+                                    'evaluation',
+                                    'second'
                                   );
                                 }
                               }

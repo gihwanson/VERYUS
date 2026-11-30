@@ -30,18 +30,22 @@ const POST_BOARDS: Array<{ boardType: string; postType: string }> = [
   { boardType: 'free', postType: 'free' },
   { boardType: 'recording', postType: 'recording' },
   { boardType: 'evaluation', postType: 'evaluation' },
+  { boardType: 'feedback', postType: 'evaluation' },
   { boardType: 'partner', postType: 'partner' },
   { boardType: 'chorus', postType: 'chorus' },
   { boardType: 'newcomer', postType: 'newcomer' },
 ];
 
-async function fetchPostBoardPreviews(postType: string): Promise<BoardPreviewItem[]> {
+async function fetchTypedBoardPreviews(
+  postType: string,
+  categoryMode: 'any' | 'feedback' | 'exclude-feedback' = 'any'
+): Promise<BoardPreviewItem[]> {
   const snapshot = await getDocs(
     query(
       collection(db, 'posts'),
       where('type', '==', postType),
       orderBy('createdAt', 'desc'),
-      limit(PREVIEW_PER_BOARD + 5)
+      limit(categoryMode === 'any' ? PREVIEW_PER_BOARD + 5 : 20)
     )
   );
 
@@ -50,6 +54,9 @@ async function fetchPostBoardPreviews(postType: string): Promise<BoardPreviewIte
     if (items.length >= PREVIEW_PER_BOARD) break;
     const data = docSnap.data();
     if (data.isHidden) continue;
+    const isFeedback = data.category === 'feedback';
+    if (categoryMode === 'feedback' && !isFeedback) continue;
+    if (categoryMode === 'exclude-feedback' && isFeedback) continue;
     items.push({
       id: docSnap.id,
       title: String(data.title || '제목 없음').trim() || '제목 없음',
@@ -66,7 +73,14 @@ export async function fetchHomeBoardPreviews(): Promise<HomeBoardPreviewMap> {
   await Promise.all(
     POST_BOARDS.map(async ({ boardType, postType }) => {
       try {
-        results[boardType] = await fetchPostBoardPreviews(postType);
+        const categoryMode =
+          boardType === 'feedback'
+            ? 'feedback'
+            : boardType === 'evaluation'
+              ? 'exclude-feedback'
+              : 'any';
+        const queryType = boardType === 'feedback' ? 'evaluation' : postType;
+        results[boardType] = await fetchTypedBoardPreviews(queryType, categoryMode);
       } catch (error) {
         console.error(`홈 목차 미리보기 로드 실패 (${boardType}):`, error);
         results[boardType] = [];

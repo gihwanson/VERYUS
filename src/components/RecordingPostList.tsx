@@ -518,7 +518,7 @@ const RecordingPostList: React.FC = () => {
       </div>
       <div className="board-info-banner">
         해당게시판은 개인녹음 소장용 게시판입니다. <br />
-        평가/피드백을 위한 녹음은 <b>평가게시판</b>으로 가주세요.
+        심사는 <b>평가게시판</b>, 피드백 요청은 <b>피드백 게시판</b>으로 가주세요.
       </div>
       <div className="post-list">
         {loading ? (

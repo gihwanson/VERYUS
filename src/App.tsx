@@ -1183,6 +1183,12 @@ function App() {
               <Route path="/evaluation/write" element={<EvaluationPostWrite />} />
               <Route path="/evaluation/:id" element={<EvaluationPostDetail />} />
               <Route path="/evaluation/edit/:id" element={<EvaluationPostEdit />} />
+
+              {/* 피드백 게시판 — 평가글의 피드백요청 유형 */}
+              <Route path="/feedback" element={<EvaluationPostList mode="feedback" />} />
+              <Route path="/feedback/write" element={<EvaluationPostWrite mode="feedback" />} />
+              <Route path="/feedback/:id" element={<EvaluationPostDetail />} />
+              <Route path="/feedback/edit/:id" element={<EvaluationPostEdit />} />
               
               {/* 명예의전당 라우트 */}
               <Route path="/hall-of-fame" element={<ProtectedRoute><HallOfFame /></ProtectedRoute>} />

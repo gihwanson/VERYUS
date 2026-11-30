@@ -4,6 +4,8 @@ import { NotificationService } from './notificationService';
 
 export const MEMBER_ROUND_DAYS = 3;
 export const MEMBER_FIRST_PASS_STATUS = '1차합격';
+/** 1차 합격 기준. 좋아요가 전체 평가의 이 비율 이상이어야 한다. */
+export const MEMBER_ROUND_PASS_RATIO = 0.7;
 
 export type MemberVoteChoice = 'pass' | 'fail';
 
@@ -202,12 +204,64 @@ export function listMemberVotes(votes?: MemberVotesMap | null): Array<{
 
 export type MemberRoundOutcome = 'pass' | 'fail' | 'empty';
 
+/** 좋아요 수가 전체 평가의 합격 비율 이상인지. 표가 없으면 false. */
+export function meetsMemberRoundPassRatio(pass: number, total: number): boolean {
+  if (total <= 0) return false;
+  const thresholdPercent = Math.round(MEMBER_ROUND_PASS_RATIO * 100);
+  return pass * 100 >= total * thresholdPercent;
+}
+
 export function getMemberRoundOutcome(votes?: MemberVotesMap | null): MemberRoundOutcome {
-  const { pass, fail, total } = countMemberVotes(votes);
+  const { pass, total } = countMemberVotes(votes);
   if (total === 0) return 'empty';
-  if (pass > fail) return 'pass';
-  // 불합격이 더 많거나 동률이면 불합격
+  if (meetsMemberRoundPassRatio(pass, total)) return 'pass';
   return 'fail';
+}
+
+export type BuskingRejectionStage = 'first' | 'second';
+
+type BuskingRejectionPostLike = {
+  category?: string;
+  status?: string;
+  memberRoundOutcome?: string | null;
+  rejectionStage?: string | null;
+  memberRoundEndsAt?: unknown;
+};
+
+/** 버스킹 심사곡 불합격을 1차(멤버 투표)와 2차(최종 판정)로 나눈다. */
+export function getBuskingRejectionStage(
+  post: BuskingRejectionPostLike
+): BuskingRejectionStage | null {
+  if (post.category !== 'busking' || post.status !== '불합격') return null;
+  if (post.rejectionStage === 'second') return 'second';
+  if (post.rejectionStage === 'first' || post.memberRoundOutcome === 'fail') return 'first';
+  if (post.memberRoundOutcome === 'pass') return 'second';
+  if (getEvaluationCreatedAtMs(post.memberRoundEndsAt)) return 'second';
+  return null;
+}
+
+export function formatBuskingRejectionLabel(
+  post: BuskingRejectionPostLike,
+  fallback = '불합격'
+): string {
+  const stage = getBuskingRejectionStage(post);
+  if (stage === 'first') return '1차 불합격';
+  if (stage === 'second') return '2차 불합격';
+  return fallback;
+}
+
+export function formatBuskingRejectionBanner(post: BuskingRejectionPostLike): string {
+  const stage = getBuskingRejectionStage(post);
+  if (stage === 'first') {
+    return '1차 불합격입니다. 멤버 1차 심사에서 불합격 처리되었습니다.';
+  }
+  if (stage === 'second') {
+    if (post.memberRoundOutcome === 'pass') {
+      return '2차 불합격입니다. 1차 합격 후 최종 심사에서 불합격 처리되었습니다.';
+    }
+    return '2차 불합격입니다. 최종 심사에서 불합격 처리되었습니다.';
+  }
+  return '해당 곡은 불합격처리 되었습니다';
 }
 
 export function buildMemberRoundResolution(
@@ -254,7 +308,8 @@ async function notifyBuskingRejection(post: {
     post.writerUid,
     post.id,
     post.title,
-    'evaluation'
+    'evaluation',
+    'first'
   );
   if (!Array.isArray(post.members)) return;
   for (const memberNickname of post.members) {
@@ -265,13 +320,14 @@ async function notifyBuskingRejection(post: {
         memberUid,
         post.id,
         post.title,
-        'evaluation'
+        'evaluation',
+        'first'
       );
     }
   }
 }
 
-/** 1차 심사 기간이 끝난 대기 글을 과반수에 따라 확정. 이미 처리됐으면 null. */
+/** 1차 심사 기간이 끝난 대기 글을 좋아요 70% 기준으로 확정. 이미 처리됐으면 null. */
 export async function tryResolveExpiredMemberRound(post: {
   id: string;
   title: string;
@@ -293,6 +349,7 @@ export async function tryResolveExpiredMemberRound(post: {
     statusUpdatedAt: new Date(),
     memberRoundResolvedAt: new Date(),
     memberRoundOutcome: nextStatus === '불합격' ? 'fail' : 'pass',
+    ...(nextStatus === '불합격' ? { rejectionStage: 'first' } : {}),
   });
 
   if (nextStatus === '불합격') {
