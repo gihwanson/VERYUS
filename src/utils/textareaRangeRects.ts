@@ -80,12 +80,13 @@ export function getTextareaRangeRects(
 
   document.body.appendChild(mirror);
 
-  const textareaRect = textarea.getBoundingClientRect();
+  // 미러는 화면 밖에 두므로, textarea 위치가 아니라 미러 기준으로 좌표를 잡는다.
+  const mirrorRect = mirror.getBoundingClientRect();
   const rects = Array.from(marker.getClientRects())
     .filter((rect) => rect.width > 0 && rect.height > 0)
     .map((rect) => ({
-      top: rect.top - textareaRect.top + textarea.scrollTop,
-      left: rect.left - textareaRect.left + textarea.scrollLeft,
+      top: rect.top - mirrorRect.top - textarea.scrollTop,
+      left: rect.left - mirrorRect.left - textarea.scrollLeft,
       width: rect.width,
       height: rect.height,
     }));

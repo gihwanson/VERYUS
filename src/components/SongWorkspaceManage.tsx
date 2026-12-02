@@ -120,6 +120,7 @@ const SongWorkspaceManage: React.FC = () => {
   const [createMembers, setCreateMembers] = useState<string[]>(['']);
   const [selectedApprovedId, setSelectedApprovedId] = useState<string | null>(null);
   const [approvedSearch, setApprovedSearch] = useState('');
+  const [listSearch, setListSearch] = useState('');
   const [remoteNewer, setRemoteNewer] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -182,13 +183,18 @@ const SongWorkspaceManage: React.FC = () => {
     return () => unsubscribe();
   }, [listOwnerNickname]);
 
-  const filteredItems = useMemo(
-    () =>
-      items
-        .filter((item) => item.category === category)
-        .sort((a, b) => a.title.localeCompare(b.title, 'ko')),
-    [items, category]
-  );
+  const filteredItems = useMemo(() => {
+    const keyword = listSearch.trim().toLowerCase().replace(/\s+/g, '');
+    return items
+      .filter((item) => item.category === category)
+      .filter((item) => {
+        if (!keyword) return true;
+        const title = item.title.toLowerCase().replace(/\s+/g, '');
+        const members = item.members.join(' ').toLowerCase().replace(/\s+/g, '');
+        return title.includes(keyword) || members.includes(keyword);
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  }, [items, category, listSearch]);
 
   const startLeaderBrowse = () => {
     if (!isLeader || !user) return;
@@ -990,8 +996,35 @@ const SongWorkspaceManage: React.FC = () => {
               </button>
             </div>
 
+            <div className="song-workspace__field song-workspace__list-search">
+              <label htmlFor="sw-list-search">곡·멤버 검색</label>
+              <div className="song-workspace__search">
+                <Search size={16} aria-hidden className="song-workspace__search-icon" />
+                <input
+                  id="sw-list-search"
+                  type="search"
+                  value={listSearch}
+                  onChange={(e) => setListSearch(e.target.value)}
+                  placeholder="곡 제목 또는 멤버 닉네임"
+                  autoComplete="off"
+                />
+                {listSearch.trim() ? (
+                  <button
+                    type="button"
+                    className="song-workspace__search-clear"
+                    aria-label="검색어 지우기"
+                    onClick={() => setListSearch('')}
+                  >
+                    <X size={14} />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
             <div className="song-workspace__toolbar">
-              <span className="song-workspace__count">{filteredItems.length}곡</span>
+              <span className="song-workspace__count">
+                {listSearch.trim() ? `검색 결과 ${filteredItems.length}곡` : `${filteredItems.length}곡`}
+              </span>
               {!isBrowsingOther && (
                 <button
                   type="button"
@@ -1006,7 +1039,9 @@ const SongWorkspaceManage: React.FC = () => {
 
             {filteredItems.length === 0 ? (
               <div className="song-workspace__empty">
-                {isBrowsingOther
+                {listSearch.trim()
+                  ? '검색 결과가 없습니다.'
+                  : isBrowsingOther
                   ? category === 'practice'
                     ? `${browseNickname}님이 멤버로 포함된 연습곡이 없습니다.`
                     : `${browseNickname}님이 멤버로 포함된 합격곡 연습장이 없습니다.`
