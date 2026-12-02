@@ -1,34 +1,36 @@
+// setProperty는 케밥 케이스만 받는다. camelCase로 넘기면 글꼴·줄높이가 빠지고
+// 복제 상자가 본문 글꼴로 줄을 잡아, 편집 중 색 막대가 가사보다 아래로 밀린다.
 const MIRROR_STYLE_PROPS = [
   'direction',
-  'boxSizing',
+  'box-sizing',
   'width',
   'height',
-  'overflowX',
-  'overflowY',
-  'borderTopWidth',
-  'borderRightWidth',
-  'borderBottomWidth',
-  'borderLeftWidth',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'fontStyle',
-  'fontVariant',
-  'fontWeight',
-  'fontStretch',
-  'fontSize',
-  'fontSizeAdjust',
-  'lineHeight',
-  'fontFamily',
-  'textAlign',
-  'textTransform',
-  'textIndent',
-  'textDecoration',
-  'letterSpacing',
-  'wordSpacing',
-  'tabSize',
-  'MozTabSize',
+  'overflow-x',
+  'overflow-y',
+  'border-top-width',
+  'border-right-width',
+  'border-bottom-width',
+  'border-left-width',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'font-style',
+  'font-variant',
+  'font-weight',
+  'font-stretch',
+  'font-size',
+  'font-size-adjust',
+  'line-height',
+  'font-family',
+  'text-align',
+  'text-transform',
+  'text-indent',
+  'text-decoration',
+  'letter-spacing',
+  'word-spacing',
+  'tab-size',
+  '-moz-tab-size',
 ] as const;
 
 export type TextareaRangeRect = {
@@ -43,7 +45,8 @@ function createMirror(textarea: HTMLTextAreaElement): HTMLDivElement {
   const style = window.getComputedStyle(textarea);
 
   for (const prop of MIRROR_STYLE_PROPS) {
-    mirror.style.setProperty(prop, style.getPropertyValue(prop));
+    const value = style.getPropertyValue(prop);
+    if (value) mirror.style.setProperty(prop, value);
   }
 
   mirror.style.position = 'absolute';

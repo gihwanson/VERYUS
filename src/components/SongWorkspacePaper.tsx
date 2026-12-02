@@ -128,6 +128,8 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
   const selectionRef = useRef<SelectionRange | null>(null);
   /** 플로팅 팔레트 조작 중에는 selection state를 유지 */
   const preserveSelectionRef = useRef(false);
+  /** 색 버튼을 누르며 네이티브 선택이 풀려도 적용할 구간 */
+  const heldRangeRef = useRef<SelectionRange | null>(null);
   const noteComposerOpenRef = useRef(noteComposerOpen);
   const isEditingRef = useRef(isEditing);
   const persistInFlightRef = useRef(false);
@@ -412,6 +414,7 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
     const editor = editorRef.current;
     if (!editor) return;
     if (!isEditingRef.current) {
+      heldRangeRef.current = null;
       selectionRef.current = null;
       setSelection(null);
       return;
@@ -434,8 +437,13 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
     const start = editor.selectionStart ?? 0;
     const end = editor.selectionEnd ?? 0;
     if (end <= start) {
-      // 모바일: 팔레트 탭 순간 네이티브 선택이 붕괴되어도 React 선택은 유지
-      if (preserveSelectionRef.current || noteComposerOpenRef.current || focusInFloat) {
+      // 색 버튼을 누르며 네이티브 선택만 풀려도, 드래그로 잡아 둔 구간은 유지한다.
+      if (
+        preserveSelectionRef.current ||
+        noteComposerOpenRef.current ||
+        focusInFloat ||
+        heldRangeRef.current
+      ) {
         return;
       }
       selectionRef.current = null;
@@ -456,6 +464,7 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
       top: Math.max(8, Math.min(top, editor.clientHeight - 8)),
       left: 12,
     };
+    heldRangeRef.current = next;
     selectionRef.current = next;
     setSelection(next);
   };
@@ -620,9 +629,11 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
     };
   }, [isEditing, fitEditorHeight]);
 
-  // 선택 팔레트가 떠 있는 동안 배경 스크롤로 화면이 흔들리지 않게 함
+  // 터치에서만 선택 팔레트가 떠 있는 동안 배경 스크롤을 잠근다.
+  // 마우스에서는 body를 fixed로 만들면 드래그 선택이 풀리고 색 버튼이 무시된다.
   useEffect(() => {
     if (!selection) return;
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
     const y = window.scrollY;
     const { body } = document;
     const prev = {
@@ -678,6 +689,7 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
 
   const clearDragSelection = (collapseAt: number) => {
     preserveSelectionRef.current = false;
+    heldRangeRef.current = null;
     selectionRef.current = null;
     setSelection(null);
     setNoteComposerOpen(false);
@@ -714,6 +726,8 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
     setLyrics(value);
     applyAnnotationRemap(value, prevLyrics);
     // 타이핑 중에는 선택 툴바 숨김
+    heldRangeRef.current = null;
+    selectionRef.current = null;
     setSelection(null);
     setNoteComposerOpen(false);
   };
@@ -731,8 +745,19 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
     commitLyricsChange(value, { caret: caret ?? null });
   };
 
+  const currentColorRange = () => {
+    const editor = editorRef.current;
+    if (editor && (editor.selectionEnd ?? 0) > (editor.selectionStart ?? 0)) {
+      return {
+        start: editor.selectionStart ?? 0,
+        end: editor.selectionEnd ?? 0,
+      };
+    }
+    return heldRangeRef.current ?? selectionRef.current ?? selection;
+  };
+
   const applyColor = (partId: LyricPartId | null) => {
-    const sel = selectionRef.current ?? selection;
+    const sel = currentColorRange();
     if (!sel || sel.end <= sel.start) return;
     const { start, end } = sel;
     setHighlights((prev) => addOrReplaceHighlight(prev, start, end, partId));
@@ -740,7 +765,7 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
   };
 
   const saveSelectionNote = () => {
-    const sel = selectionRef.current ?? selection;
+    const sel = currentColorRange();
     if (!sel || sel.end <= sel.start) return;
     const text = noteDraft.trim();
     if (!text) return;
@@ -963,7 +988,17 @@ const SongWorkspacePaper: React.FC<SongWorkspacePaperProps> = ({
               onScroll={syncScroll}
               onSelect={scheduleToolbarUpdate}
               onKeyUp={scheduleToolbarUpdate}
-              onMouseUp={scheduleToolbarUpdate}
+              onMouseUp={() => {
+                const editor = editorRef.current;
+                if (editor && (editor.selectionEnd ?? 0) <= (editor.selectionStart ?? 0)) {
+                  heldRangeRef.current = null;
+                  selectionRef.current = null;
+                  setSelection(null);
+                  return;
+                }
+                updateToolbarFromTextarea();
+                scheduleToolbarUpdate();
+              }}
               onPointerUp={scheduleToolbarUpdate}
               onTouchEnd={scheduleToolbarUpdate}
               placeholder={
