@@ -150,6 +150,7 @@ const AdminPanel: React.FC = () => {
   }, [location.search, location.state]);
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [userListSort, setUserListSort] = useState<'newest' | 'name'>('newest');
   const USERS_PAGE_SIZE = 30;
   const [visibleUsersCount, setVisibleUsersCount] = useState(USERS_PAGE_SIZE);
 
@@ -260,10 +261,13 @@ const AdminPanel: React.FC = () => {
       search: searchTerm
     });
 
-    filtered = sortUsers(filtered, 'createdAt', 'desc');
+    filtered =
+      userListSort === 'name'
+        ? sortUsers(filtered, 'nickname', 'asc')
+        : sortUsers(filtered, 'createdAt', 'desc');
 
     return filtered;
-  }, [users, searchTerm]);
+  }, [users, searchTerm, userListSort]);
 
   const visibleFilteredUsers = useMemo(
     () => filteredUsers.slice(0, visibleUsersCount),
@@ -272,7 +276,7 @@ const AdminPanel: React.FC = () => {
 
   useEffect(() => {
     setVisibleUsersCount(USERS_PAGE_SIZE);
-  }, [searchTerm]);
+  }, [searchTerm, userListSort]);
 
   const pendingGradeRequests = useMemo(
     () =>
@@ -1563,6 +1567,24 @@ const AdminPanel: React.FC = () => {
           <span className="user-count">
             {filteredUsers.length}명 / 총 {users.length}명
           </span>
+          <div className="user-sort-toggle" role="group" aria-label="사용자 목록 정렬">
+            <button
+              type="button"
+              className={userListSort === 'newest' ? 'is-active' : ''}
+              title="가입일이 최근인 회원부터"
+              onClick={() => setUserListSort('newest')}
+            >
+              최신순
+            </button>
+            <button
+              type="button"
+              className={userListSort === 'name' ? 'is-active' : ''}
+              title="닉네임 ㄱㄴㄷ순"
+              onClick={() => setUserListSort('name')}
+            >
+              ㄱㄴㄷ순
+            </button>
+          </div>
         </div>
         <div className="header-right">
           <button

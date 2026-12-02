@@ -358,10 +358,13 @@ export const sortUsers = (users: AdminUser[], sortBy: string, sortOrder: 'asc' |
     let aValue: any, bValue: any;
 
     switch (sortBy) {
-      case 'nickname':
-        aValue = (a.nickname ?? '').toLowerCase();
-        bValue = (b.nickname ?? '').toLowerCase();
-        break;
+      case 'nickname': {
+        const result = (a.nickname ?? '').trim().localeCompare((b.nickname ?? '').trim(), 'ko', {
+          sensitivity: 'base',
+          numeric: true,
+        });
+        return sortOrder === 'asc' ? result : -result;
+      }
       case 'grade':
         aValue = GRADE_ORDER.indexOf(a.grade as any);
         bValue = GRADE_ORDER.indexOf(b.grade as any);
