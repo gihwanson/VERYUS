@@ -448,6 +448,11 @@ const EvaluationPostWrite: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ m
                 </button>
               ))}
             </div>
+            {category === 'gradeBattle' && (
+              <p className="eval-post-write__caution" role="note">
+                *등급전으로 업로드 후 등급이 확정될 시 합격곡과 관계없이 다음달부터 버스킹멤버로 간주되어 버스킹멤버 회비 납부하셔야 합니다.
+              </p>
+            )}
           </section>
           )}
 
