@@ -43,7 +43,8 @@ import {
   Eye,
   EyeOff,
   Snowflake,
-  Mail
+  Mail,
+  Sparkles
 } from 'lucide-react';
 import { db } from '../firebase';
 import { functions } from '../firebase';
@@ -116,6 +117,7 @@ import { collectApprovedSongsForNickname } from '../utils/approvedSongMemberClea
 import { saveApprovedSongDeletionAudit } from '../utils/approvedSongDeletionAudit';
 import { markEmailRegistrationDeleted } from '../utils/emailRegistrationHistory';
 import AdminEmailHistoryPanel from './AdminEmailHistoryPanel';
+import AdminMinimeBoard from './AdminMinimeBoard';
 import {
   fetchMemberPassRatesByNickname,
   formatMemberPassRate,
@@ -126,6 +128,7 @@ const AdminPanel: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [currentUser, setCurrentUser] = useState<VeryusUser | null>(null);
+  const isNerae = currentUser?.nickname?.trim() === '너래';
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>('users');
@@ -140,6 +143,9 @@ const AdminPanel: React.FC = () => {
     if (tabParam === 'emails') {
       setActiveTab('emails');
     }
+    if (tabParam === 'minime' && currentUser?.nickname?.trim() === '너래') {
+      setActiveTab('minime');
+    }
     const navState = location.state as { openAdminTab?: string } | null;
     if (navState?.openAdminTab === 'approvals') {
       setActiveTab('grades');
@@ -147,7 +153,13 @@ const AdminPanel: React.FC = () => {
     if (navState?.openAdminTab === 'emails') {
       setActiveTab('emails');
     }
-  }, [location.search, location.state]);
+  }, [location.search, location.state, currentUser]);
+
+  useEffect(() => {
+    if (currentUser && activeTab === 'minime' && !isNerae) {
+      setActiveTab('users');
+    }
+  }, [currentUser, activeTab, isNerae]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [userListSort, setUserListSort] = useState<'newest' | 'name'>('newest');
@@ -2326,6 +2338,16 @@ const AdminPanel: React.FC = () => {
             <Snowflake size={18} />
             <span>앱 효과</span>
           </button>
+          {isNerae && (
+            <button
+              type="button"
+              className={`tab-button ${activeTab === 'minime' ? 'active' : ''}`}
+              onClick={() => setActiveTab('minime')}
+            >
+              <Sparkles size={18} />
+              <span>미니미</span>
+            </button>
+          )}
         </div>
       </nav>
 
@@ -2344,6 +2366,7 @@ const AdminPanel: React.FC = () => {
             actor={currentUser ? { uid: currentUser.uid, nickname: currentUser.nickname } : null}
           />
         )}
+        {activeTab === 'minime' && isNerae && <AdminMinimeBoard />}
       </main>
 
       {deletingUserUid && (
