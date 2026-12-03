@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signOut } from 'firebase/auth';
-import { toast } from 'react-toastify';
-import { User, LogOut } from 'lucide-react';
 import MemberWorldCupBubble from './MemberWorldCupBubble';
 import ManittoBubble from './ManittoBubble';
 import ContestSongRequestBubble from './ContestSongRequestBubble';
 import GlobalLoadingScreen from './GlobalLoadingScreen';
 import LogoCherryRain from './LogoCherryRain';
-import { auth } from '../firebase';
 import { useUserProfile } from '../contexts/UserProfileContext';
 import { useLogoEasterEgg } from '../hooks/useLogoEasterEgg';
 import {
@@ -111,22 +107,6 @@ const HomeClassic: React.FC = () => {
   const navigate = useNavigate();
   const { isRaining, handleLogoTap, stopRain } = useLogoEasterEgg(profile?.nickname);
 
-  const handleProfileClick = () => {
-    navigate('/mypage');
-  };
-
-  const handleLogout = async () => {
-    if (!window.confirm('로그아웃 하시겠습니까?')) return;
-    try {
-      await signOut(auth);
-      localStorage.removeItem('veryus_user');
-      navigate('/login');
-    } catch (error) {
-      console.error('로그아웃 에러:', error);
-      toast.error('로그아웃 중 오류가 발생했습니다.');
-    }
-  };
-
   const navigateToBoard = (board: BoardItem) => {
     if (user?.uid) {
       markBoardAsVisited(user.uid, board.boardType);
@@ -189,35 +169,6 @@ const HomeClassic: React.FC = () => {
 
   return (
     <div className="home-container">
-      <header className="home-top-bar">
-        <button
-          type="button"
-          className="home-top-bar__profile"
-          onClick={handleProfileClick}
-          title="마이페이지"
-          aria-label="마이페이지"
-        >
-          <span className="home-header-profile-avatar">
-            {user?.profileImageUrl ? (
-              <img src={user.profileImageUrl} alt="" decoding="async" />
-            ) : (
-              <User size={18} strokeWidth={2.2} aria-hidden />
-            )}
-          </span>
-          {user?.nickname && <span className="home-top-bar__nickname">{user.nickname}</span>}
-        </button>
-        <button
-          type="button"
-          className="home-top-bar__logout"
-          onClick={handleLogout}
-          title="로그아웃"
-          aria-label="로그아웃"
-        >
-          <LogOut size={16} aria-hidden />
-          <span className="home-top-bar__logout-label">로그아웃</span>
-        </button>
-      </header>
-
       <main className="home-content">
         <section className="logo-section home-hero" aria-label="브랜드">
           <div className="home-hero__brand">

@@ -228,7 +228,7 @@ html[data-ui-style="warm-paper"] .notebook-index-row {
   text-align: left;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, scale 0.1s ease;
 }
 
 html[data-ui-style="warm-paper"] .notebook-index-row:hover {

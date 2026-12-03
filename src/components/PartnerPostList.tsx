@@ -26,7 +26,6 @@ import {
   FileText,
   Search,
   SortAsc,
-  Loader,
   Filter,
   User,
   Clock,
@@ -42,6 +41,7 @@ import {
   SkinnedPosition,
 } from './SkinnedAuthor';
 import PullToRefresh from './PullToRefresh';
+import RouteLoadShell from './RouteLoadShell';
 
 interface Post {
   id: string;
@@ -454,10 +454,7 @@ const PartnerPostList: React.FC = () => {
       </div>
       <div className="post-list">
         {loading ? (
-          <div className="loading-container">
-            <Loader size={24} className="loading-spinner" />
-            <span>게시글을 불러오는 중...</span>
-          </div>
+          <RouteLoadShell label="게시글을 불러오는 중..." rowsOnly />
         ) : posts.length === 0 ? (
           <div className="empty-posts">
             <MessageCircle size={48} />

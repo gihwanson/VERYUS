@@ -1,24 +1,46 @@
 import React from 'react';
 
+const ROW_WIDTHS = ['78%', '64%', '86%', '58%', '72%', '66%'];
+
+type RouteLoadShellProps = {
+  /** 화면 낭독용. 눈에 보이는 문구는 두지 않는다. */
+  label?: string;
+  /** 게시판 목록 안에서만. 페이지 제목 자리는 생략한다. */
+  rowsOnly?: boolean;
+  /** 앱·홈처럼 화면 전체를 대신할 때 */
+  page?: boolean;
+};
+
 /**
- * lazy 라우트 청크를 불러오는 동안 보여줄 자리표시(스켈레톤).
- * 텍스트 없이 앱과 맞는 유리/카드 느낌만 둡니다.
+ * 화면이 비는 대신 글 목록 모양을 남겨 둔다.
  */
-const RouteLoadShell: React.FC = () => (
-  <div className="route-load-shell" aria-hidden>
-    <div className="route-load-shell__top">
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--title" />
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--chip" />
-    </div>
-    <div className="route-load-shell__card">
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--line" />
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--line" />
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--line route-load-shell__shimmer--line-short" />
-    </div>
-    <div className="route-load-shell__card">
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--line" />
-      <div className="route-load-shell__shimmer route-load-shell__shimmer--line" />
-    </div>
+const RouteLoadShell: React.FC<RouteLoadShellProps> = ({
+  label = '불러오는 중',
+  rowsOnly = false,
+  page = false,
+}) => (
+  <div
+    className={`route-load-shell${rowsOnly ? ' route-load-shell--rows' : ''}${page ? ' route-load-shell--page' : ''}`}
+    role="status"
+    aria-live="polite"
+    aria-busy="true"
+  >
+    <span className="route-load-shell__status">{label}</span>
+    {!rowsOnly && (
+      <div className="route-load-shell__top">
+        <div className="route-load-shell__shimmer route-load-shell__shimmer--title" />
+        <div className="route-load-shell__shimmer route-load-shell__shimmer--chip" />
+      </div>
+    )}
+    {ROW_WIDTHS.map((width, index) => (
+      <div className="route-load-shell__row" key={index}>
+        <div className="route-load-shell__shimmer route-load-shell__shimmer--mark" />
+        <div className="route-load-shell__row-copy">
+          <div className="route-load-shell__shimmer route-load-shell__shimmer--line" style={{ width }} />
+          <div className="route-load-shell__shimmer route-load-shell__shimmer--line route-load-shell__shimmer--line-short" />
+        </div>
+      </div>
+    ))}
   </div>
 );
 

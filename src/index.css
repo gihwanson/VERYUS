@@ -191,3 +191,13 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* 누른 순간 버튼이 살짝 들어간다. scale은 transform과 별개라 위치 이동과 겹치지 않는다. */
+@media (prefers-reduced-motion: no-preference) {
+  html body button:not(:disabled):active,
+  html body [role='button']:not([aria-disabled='true']):active,
+  html body [role='tab']:not([aria-disabled='true']):active {
+    scale: 0.97;
+    transition: scale 0.1s ease, transform 0.1s ease, background 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  }
+}
+

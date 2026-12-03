@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { collection, doc as firestoreDoc, getDoc, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { Loader, Plus, Scale } from 'lucide-react';
+import { Plus, Scale } from 'lucide-react';
 import { db } from '../firebase';
 import GradeFxEmoji from './GradeFxEmoji';
 import PullToRefresh from './PullToRefresh';
+import RouteLoadShell from './RouteLoadShell';
 import {
   SkinnedNickname,
   SkinnedPostCard,
@@ -185,10 +186,7 @@ const BalancePostList: React.FC = () => {
 
       <div className="post-list">
         {loading ? (
-          <div className="loading-container">
-            <Loader size={24} className="loading-spinner" />
-            <span>게시글을 불러오는 중...</span>
-          </div>
+          <RouteLoadShell label="게시글을 불러오는 중..." rowsOnly />
         ) : posts.length === 0 ? (
           <div className="empty-posts">
             <Scale size={48} />

@@ -266,7 +266,7 @@
 
 /* 메인 컨텐트 */
 .home-content {
-  padding: calc(76px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom));
   position: relative;
   z-index: 1;
   display: flex;

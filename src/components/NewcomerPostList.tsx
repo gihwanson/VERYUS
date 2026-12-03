@@ -28,6 +28,7 @@ import { getPublicRoleBadge, shouldShowPublicPosition } from '../utils/publicRol
 import { newcomerJoinPurposeBadge } from '../utils/newcomerJoinPurpose';
 import '../styles/NewcomerPostWrite.css';
 import PullToRefresh from './PullToRefresh';
+import RouteLoadShell from './RouteLoadShell';
 import { 
   ArrowLeft, 
   UserRound, 
@@ -549,10 +550,7 @@ const NewcomerPostList: React.FC = () => {
       </div>
       <div className="post-list">
         {loading ? (
-          <div className="loading-container">
-            <Loader size={24} className="loading-spinner" />
-            <span>게시글을 불러오는 중...</span>
-          </div>
+          <RouteLoadShell label="게시글을 불러오는 중..." rowsOnly />
         ) : posts.length === 0 ? (
           <div className="empty-posts">
             <UserRound size={48} />
