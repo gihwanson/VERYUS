@@ -26,6 +26,7 @@ import {
   type PracticeRoomTicketingSettings,
 } from '../utils/practiceRoomTicketing';
 import { getMaxHoursByParticipantCount, SHOW_PRACTICE_ROOM_CHECK_IN_UI } from '../utils/practiceRoomBookingRules';
+import { usePracticeRoomActivityGate } from '../hooks/usePracticeRoomActivityGate';
 import {
   countWeeklyParticipationsByNickname,
   fetchConfirmedReservationsInWeek,
@@ -186,6 +187,8 @@ const PracticeRoomBookingClassic: React.FC = () => {
   const isUnlimitedUser = Boolean(
     currentUser?.nickname && SUPER_ADMIN_NICKNAMES.includes(currentUser.nickname)
   );
+  const { blockMessage: practiceRoomActivityBlock, noticeText: activityPeriodNotice } =
+    usePracticeRoomActivityGate(currentUser?.uid, isUnlimitedUser);
   const isAdminPriorityUser = isPracticeRoomAdminPriorityUser(currentUser) || isUnlimitedUser;
   /** 일요일 티켓팅: 예약자 닉네임/상세 비공개(팀 수만, 관리자 예약만 표시) */
   const hideTicketingReservationIdentities = isSundayPendingBookingWindow();
@@ -1022,6 +1025,12 @@ const PracticeRoomBookingClassic: React.FC = () => {
       return;
     }
 
+    const activityBlock = practiceRoomActivityBlock();
+    if (activityBlock) {
+      alert(activityBlock);
+      return;
+    }
+
     if (!isUnlimitedUser) {
       if (weeklyReservationCount >= MAX_WEEKLY_RESERVATIONS) {
         alert(weeklyLimitExceededMessage);
@@ -1232,6 +1241,12 @@ const PracticeRoomBookingClassic: React.FC = () => {
 
     if (!isUnlimitedUser && isCherryGradeUser()) {
       alert(CHERRY_GRADE_BOOKING_MESSAGE);
+      return;
+    }
+
+    const activityBlock = practiceRoomActivityBlock();
+    if (activityBlock) {
+      alert(activityBlock);
       return;
     }
 
@@ -2116,6 +2131,12 @@ const PracticeRoomBookingClassic: React.FC = () => {
           role="status"
         >
           🍒 체리 등급 회원은 연습실 예약을 이용할 수 없습니다. 체리 등급을 졸업(딸기 등급 이상)한 후 예약해 주세요.
+        </div>
+      )}
+
+      {activityPeriodNotice && !isCherryGradeUser() && (
+        <div className="cherry-grade-booking-notice" role="status">
+          {activityPeriodNotice}
         </div>
       )}
 

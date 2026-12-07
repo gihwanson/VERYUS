@@ -125,7 +125,10 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if true;
       allow create: if isSelf(userId) || isAdmin();
-      allow update: if isSelf(userId) || isAdmin();
+      allow update: if isAdmin() || (
+        isSelf(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt'])
+      );
       allow delete: if isSelf(userId) || isAdmin();
 
       match /pushTokens/{tokenId} {
@@ -557,9 +560,23 @@ service cloud.firestore {
       allow read, write: if signedIn();
     }
 
+    /** 가입일 기준 활동 일수. createdAt이 없거나 타임스탬프가 아니면 0일 */
+    function memberActivityDays() {
+      return (
+        signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc().createdAt is timestamp
+      )
+        ? int((request.time.toMillis() - userDoc().createdAt.toMillis()) / 86400000)
+        : 0;
+    }
+
     /** 연습실 예약·체크인·시간 차단 (배포 누락 시 예약 현황이 비어 보임) */
     match /practiceRoomReservations/{docId} {
-      allow read, write: if signedIn();
+      allow read: if signedIn();
+      // 활동기간 100일 이하는 새 예약 불가. 너래는 연습실 운영을 위해 제외. 취소·확정 갱신은 유지
+      allow create: if signedIn() && (isNerae() || memberActivityDays() > 100);
+      allow update, delete: if signedIn();
     }
 
     match /practiceRoomCheckIn/{docId} {
