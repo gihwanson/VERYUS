@@ -789,15 +789,29 @@ export class NotificationService {
     approved: boolean;
     gradeEmoji?: string;
     gradeName?: string;
+    /** 반려 사유. 있으면 회원 알림 문장 뒤에 붙인다 */
+    reason?: string;
+    joinDateChange?: boolean;
   }): Promise<void> {
-    const { toUid, approved, gradeEmoji, gradeName } = params;
+    const { toUid, approved, gradeEmoji, gradeName, reason, joinDateChange } = params;
     const label =
       gradeEmoji && gradeName ? `${gradeEmoji} ${gradeName}` : gradeEmoji || gradeName || '';
-    const message = approved
-      ? label
+    const trimmedReason = reason?.trim().replace(/\s+/g, ' ');
+    let message: string;
+    if (approved) {
+      message = label
         ? `요청하신 등급으로 변경되었습니다. (${label})`
-        : '요청하신 등급으로 변경되었습니다.'
-      : '등급 변경 요청이 반려되었습니다. 프로필에 반영된 등급이 유지됩니다.';
+        : '요청하신 등급으로 변경되었습니다.';
+    } else if (label && joinDateChange) {
+      message = '등급·가입일 변경 요청이 반려되었습니다. 기존 등급과 가입일이 유지됩니다.';
+    } else if (joinDateChange && !label) {
+      message = '가입일 변경 요청이 반려되었습니다. 기존 가입일이 유지됩니다.';
+    } else {
+      message = '등급 변경 요청이 반려되었습니다. 프로필에 반영된 등급이 유지됩니다.';
+    }
+    if (!approved && trimmedReason) {
+      message += ` 사유: ${trimmedReason}`;
+    }
     try {
       await this.createNotification({
         type: approved ? 'grade_change_approved' : 'grade_change_rejected',

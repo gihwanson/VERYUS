@@ -1698,6 +1698,9 @@ const AdminPanel: React.FC = () => {
   const [gradeStats, setGradeStats] = useState<Record<string, number>>({});
   const [promotionModalUser, setPromotionModalUser] = useState<AdminUser | null>(null);
   const [promotionReason, setPromotionReason] = useState('');
+  const [rejectTarget, setRejectTarget] = useState<AdminUser | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectingPending, setRejectingPending] = useState(false);
 
   // 등급 통계 계산
   useEffect(() => {
@@ -1781,7 +1784,10 @@ const AdminPanel: React.FC = () => {
                 <button
                   type="button"
                   className="grade-approval-btn grade-approval-btn-reject"
-                  onClick={() => void handleRejectPendingGrade(u)}
+                  onClick={() => {
+                    setRejectTarget(u);
+                    setRejectReason('');
+                  }}
                 >
                   <XCircle size={16} />
                   반려
@@ -1996,10 +2002,18 @@ const AdminPanel: React.FC = () => {
     }
   };
 
-  const handleRejectPendingGrade = async (target: AdminUser) => {
-    if (!currentUser) return;
+  const closeRejectPendingGrade = () => {
+    if (rejectingPending) return;
+    setRejectTarget(null);
+    setRejectReason('');
+  };
+
+  const handleRejectPendingGrade = async () => {
+    const target = rejectTarget;
+    if (!currentUser || !target) return;
     if (!target.pendingGrade && !target.pendingCreatedAt) return;
-    if (!window.confirm(`${target.nickname}님의 변경 요청을 반려할까요?`)) return;
+    const reason = rejectReason.trim().replace(/\s+/g, ' ').slice(0, 300);
+    setRejectingPending(true);
     try {
       await updateDoc(doc(db, 'users', target.uid), {
         pendingGrade: deleteField(),
@@ -2008,27 +2022,33 @@ const AdminPanel: React.FC = () => {
         pendingCreatedAtRequestedAt: deleteField(),
         pendingStrawberryChecks: deleteField()
       });
-      if (target.pendingGrade) {
-        await NotificationService.notifyUserGradeRequestResolved({
-          toUid: target.uid,
-          approved: false
-        });
-      }
+      await NotificationService.notifyUserGradeRequestResolved({
+        toUid: target.uid,
+        approved: false,
+        gradeEmoji: target.pendingGrade,
+        gradeName: target.pendingGrade ? GRADE_NAMES[target.pendingGrade] || '' : undefined,
+        reason: reason || undefined,
+        joinDateChange: Boolean(target.pendingCreatedAt)
+      });
       await logAdminAction(
         currentUser.uid,
         adminLogName(currentUser),
         'user_update',
-        `${target.nickname}님의 변경 요청을 반려했습니다.`,
+        `${target.nickname}님의 변경 요청을 반려했습니다.${reason ? ` 사유: ${reason}` : ''}`,
         target.uid,
         target.nickname,
         { pendingGrade: target.pendingGrade, pendingCreatedAt: target.pendingCreatedAt },
-        {}
+        { rejectReason: reason || null }
       );
       await fetchUsers();
+      setRejectTarget(null);
+      setRejectReason('');
       alert('반려 처리되었습니다.');
     } catch (error) {
       console.error(error);
       alert('반려 처리 중 오류가 발생했습니다.');
+    } finally {
+      setRejectingPending(false);
     }
   };
 
@@ -2906,6 +2926,62 @@ const AdminPanel: React.FC = () => {
             </div>
           </div>
         </div></ModalPortal>
+      )}
+
+      {rejectTarget && (
+        <ModalPortal>
+          <div className="modal-overlay admin-modal-overlay" onClick={closeRejectPendingGrade}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h2>변경 요청 반려</h2>
+                <button type="button" className="close-btn" onClick={closeRejectPendingGrade} aria-label="닫기">
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="modal-body">
+                <div className="user-info-display">
+                  <h3>{rejectTarget.nickname}</h3>
+                  {rejectTarget.pendingGrade && (
+                    <p>
+                      등급 {rejectTarget.grade} {GRADE_NAMES[rejectTarget.grade] || ''} → {rejectTarget.pendingGrade}{' '}
+                      {GRADE_NAMES[rejectTarget.pendingGrade] || ''}
+                    </p>
+                  )}
+                  {rejectTarget.pendingCreatedAt && (
+                    <p>
+                      가입일 {formatDate(rejectTarget.createdAt)} → {formatDate(rejectTarget.pendingCreatedAt)}
+                    </p>
+                  )}
+                </div>
+                <div className="form-group">
+                  <label htmlFor="grade-reject-reason">반려 사유</label>
+                  <textarea
+                    id="grade-reject-reason"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    className="filter-select"
+                    rows={4}
+                    maxLength={300}
+                    placeholder="회원에게 전달할 반려 사유를 입력하세요. 비워 두면 사유 없이 반려됩니다."
+                  />
+                </div>
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    onClick={() => void handleRejectPendingGrade()}
+                    className="grade-approval-btn grade-approval-btn-reject"
+                    disabled={rejectingPending}
+                  >
+                    {rejectingPending ? '처리 중...' : '반려'}
+                  </button>
+                  <button type="button" onClick={closeRejectPendingGrade} className="cancel-btn" disabled={rejectingPending}>
+                    취소
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {/* 로그 상세 모달 */}
