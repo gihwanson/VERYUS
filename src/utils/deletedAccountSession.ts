@@ -2,6 +2,7 @@ import { signOut } from 'firebase/auth';
 import { toast } from 'react-toastify';
 import { auth } from '../firebase';
 import { removeCurrentPushToken } from './pushNotificationService';
+import { clearLocalCosmeticState } from './cosmeticLocalSession';
 
 const STORAGE_KEY = 'veryus_user';
 
@@ -20,6 +21,7 @@ export async function signOutDeletedAccount(showMessage = true): Promise<void> {
 
   try {
     localStorage.removeItem(STORAGE_KEY);
+    clearLocalCosmeticState();
   } catch (error) {
     console.warn('veryus_user 제거 실패:', error);
   }

@@ -29,6 +29,8 @@ import {
   type GradeFxSkinId,
 } from '../utils/gradeFxSkins';
 import { useUserProfile } from './UserProfileContext';
+import { localCosmeticStateBelongsTo } from '../utils/cosmeticLocalSession';
+import { isStaffRole } from '../utils/skinUnlockService';
 
 export type WriterDisplaySkins = EquippedCosmeticSkins & {
   gradeFx?: GradeFxSkinId | null;
@@ -62,6 +64,12 @@ function hasAnyEquipped(skins: WriterDisplaySkins): boolean {
   return Boolean(
     skins.nickname || skins.badge || skins.postTitle || skins.postBody || skins.gradeFx
   );
+}
+
+/** 금테 배지는 리더·운영진 계정에만 장착된 것으로 다룬다. */
+function withoutStaffOnlyBadge(skins: WriterDisplaySkins, role: string | null | undefined): WriterDisplaySkins {
+  if (isStaffRole(role) || skins.badge !== 'gold-frame') return skins;
+  return { ...skins, badge: null };
 }
 
 export const CosmeticSkinsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -102,13 +110,25 @@ export const CosmeticSkinsProvider: React.FC<{ children: React.ReactNode }> = ({
           return;
         }
         const data = snap.data();
-        const remote: WriterDisplaySkins = {
-          ...parseEquippedCosmeticSkins(data?.[COSMETIC_SKINS_USER_FIELD]),
-          gradeFx: parseGradeFxEquipped(data?.[GRADE_FX_USER_FIELD]),
-        };
+        const remote = withoutStaffOnlyBadge(
+          {
+            ...parseEquippedCosmeticSkins(data?.[COSMETIC_SKINS_USER_FIELD]),
+            gradeFx: parseGradeFxEquipped(data?.[GRADE_FX_USER_FIELD]),
+          },
+          profile.role
+        );
+        const ownsLocal = localCosmeticStateBelongsTo(profile.uid);
 
-        if (hasAnyEquipped(remote)) {
-          writeLocalEquippedCosmeticSkins(remote, { emit: false });
+        if (hasAnyEquipped(remote) || !ownsLocal) {
+          writeLocalEquippedCosmeticSkins(
+            {
+              nickname: remote.nickname ?? null,
+              badge: remote.badge ?? null,
+              postTitle: remote.postTitle ?? null,
+              postBody: remote.postBody ?? null,
+            },
+            { emit: false }
+          );
           writeLocalEquippedGradeFx(remote.gradeFx ?? null, { emit: false });
           window.dispatchEvent(new Event(COSMETIC_CHANGE_EVENT));
           window.dispatchEvent(new Event(GRADE_FX_CHANGE_EVENT));
@@ -116,8 +136,18 @@ export const CosmeticSkinsProvider: React.FC<{ children: React.ReactNode }> = ({
           return;
         }
 
-        const local = localWriterSkins();
+        const local = withoutStaffOnlyBadge(localWriterSkins(), profile.role);
         if (hasAnyEquipped(local)) {
+          writeLocalEquippedCosmeticSkins(
+            {
+              nickname: local.nickname ?? null,
+              badge: local.badge ?? null,
+              postTitle: local.postTitle ?? null,
+              postBody: local.postBody ?? null,
+            },
+            { emit: false }
+          );
+          writeLocalEquippedGradeFx(local.gradeFx ?? null, { emit: false });
           setByUid((prev) => ({ ...prev, [profile.uid]: local }));
           await updateDoc(doc(db, 'users', profile.uid), {
             [COSMETIC_SKINS_USER_FIELD]: getLocalEquippedCosmeticSkins(),
@@ -131,7 +161,7 @@ export const CosmeticSkinsProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       cancelled = true;
     };
-  }, [profile?.uid, syncSelfFromLocal]);
+  }, [profile?.role, profile?.uid, syncSelfFromLocal]);
 
   const preloadWriterSkins = useCallback(
     (writerUids: Array<string | null | undefined>) => {

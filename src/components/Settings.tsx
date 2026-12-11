@@ -49,6 +49,7 @@ import {
   hasAnyGradeFxUnlock,
 } from '../utils/gradeFxSkins';
 import { syncSkinUnlocksByMetrics } from '../utils/skinUnlockService';
+import { clearLocalCosmeticState } from '../utils/cosmeticLocalSession';
 import {
   COSMETIC_CHANGE_EVENT,
   hasAnyCosmeticUnlock,
@@ -507,6 +508,7 @@ const Settings: React.FC = () => {
 
       // localStorage 클리어
       localStorage.removeItem('veryus_user');
+      clearLocalCosmeticState();
 
       toast.success('계정이 삭제되었습니다.');
       navigate('/login');
@@ -520,6 +522,7 @@ const Settings: React.FC = () => {
     try {
       await signOut(auth);
       localStorage.removeItem('veryus_user');
+      clearLocalCosmeticState();
       toast.info('로그아웃되었습니다.');
       navigate('/login');
     } catch (error) {

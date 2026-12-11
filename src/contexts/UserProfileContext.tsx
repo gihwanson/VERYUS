@@ -40,18 +40,22 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({ authUs
       const userData = userSnap.exists() ? userSnap.data() : {};
       const merged = mergeVeryusUserFromAuth(authUser, userData, previous);
       writeVeryusUserToStorage(merged);
+      const { applyAccountSkinSession, queueSkinUnlockSync } = await import(
+        '../utils/skinUnlockService'
+      );
+      applyAccountSkinSession(authUser.uid, userData?.skinUnlocks, String(userData?.role || ''));
       setProfile(merged);
-      void import('../utils/skinUnlockService').then(({ queueSkinUnlockSync }) => {
-        queueSkinUnlockSync({ uid: authUser.uid, nickname: merged.nickname });
-      });
+      queueSkinUnlockSync({ uid: authUser.uid, nickname: merged.nickname });
     } catch (error) {
       console.error('UserProfileContext 사용자 정보 로드 실패:', error);
       const merged = mergeVeryusUserFromAuth(authUser, {}, readVeryusUserFromStorage());
       writeVeryusUserToStorage(merged);
+      const { applyAccountSkinSession, queueSkinUnlockSync } = await import(
+        '../utils/skinUnlockService'
+      );
+      applyAccountSkinSession(authUser.uid, undefined, '');
       setProfile(merged);
-      void import('../utils/skinUnlockService').then(({ queueSkinUnlockSync }) => {
-        queueSkinUnlockSync({ uid: authUser.uid, nickname: merged.nickname });
-      });
+      queueSkinUnlockSync({ uid: authUser.uid, nickname: merged.nickname });
     } finally {
       setLoading(false);
     }

@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { fetchMemberPassRateForNickname } from './memberEvaluationPassRate';
+import { parseEquippedCosmeticSkins } from './cosmeticSkins';
 import { shouldShowPublicPosition } from './publicRoleBadge';
 
 export type SkinUnlockMetrics = {
@@ -61,6 +62,8 @@ export type SkinUnlockMetrics = {
   position: string;
   isLeaderOrAdmin: boolean;
   hasPublicPosition: boolean;
+  /** 계정에 저장된 배지 스킨. 역할 배지가 잘못 장착됐는지 볼 때 쓴다. */
+  equippedBadgeId: string | null;
 };
 
 export type StoredSkinUnlocks = {
@@ -507,5 +510,6 @@ export async function fetchSkinUnlockMetrics(
     position,
     isLeaderOrAdmin,
     hasPublicPosition: shouldShowPublicPosition(position),
+    equippedBadgeId: parseEquippedCosmeticSkins(userData?.cosmeticSkins).badge ?? null,
   };
 }

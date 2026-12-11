@@ -1,13 +1,22 @@
-import { doc, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, updateDoc } from 'firebase/firestore';
 import { toast } from 'react-toastify';
 import { db } from '../firebase';
 import { NotificationService } from './notificationService';
 import {
+  clearLocalCosmeticState,
+  localCosmeticStateBelongsTo,
+  markCosmeticLocalOwner,
+} from './cosmeticLocalSession';
+import {
+  COSMETIC_SKINS_USER_FIELD,
   getCosmeticSkin,
+  getEquippedCosmeticId,
   hasCosmeticFullAccess,
   readStoredCosmeticUnlockIds,
   rememberCosmeticUnlock,
   unlockCosmeticSkin,
+  writeLocalEquippedCosmeticSkins,
+  writeStoredCosmeticUnlockIds,
   type CosmeticCategory,
 } from './cosmeticSkins';
 import {
@@ -16,13 +25,62 @@ import {
   readStoredGradeFxUnlockIds,
   rememberGradeFxUnlock,
   unlockGradeFxSkin,
+  writeStoredGradeFxUnlockIds,
   type GradeFxSkinId,
 } from './gradeFxSkins';
 import {
   fetchSkinUnlockMetrics,
+  parseStoredSkinUnlocks,
   type SkinUnlockMetrics,
   type StoredSkinUnlocks,
 } from './skinUnlockMetrics';
+
+/** 역할이 있을 때만 유지하는 배지. 다른 계정 브라우저 기록으로 복사돼도 다시 잠근다. */
+const ROLE_BADGE_ID = 'gold-frame';
+
+export function isStaffRole(role: string | null | undefined): boolean {
+  const value = String(role || '').trim();
+  return value === '리더' || value === '운영진';
+}
+
+export function withoutStaffOnlyBadge(
+  stored: StoredSkinUnlocks,
+  role: string | null | undefined
+): StoredSkinUnlocks {
+  if (isStaffRole(role) || !stored.badge.includes(ROLE_BADGE_ID)) return stored;
+  return { ...stored, badge: stored.badge.filter((id) => id !== ROLE_BADGE_ID) };
+}
+
+function writeLocalUnlockSnapshot(next: StoredSkinUnlocks): void {
+  writeStoredGradeFxUnlockIds(next.gradeFx);
+  (['nickname', 'badge', 'postTitle', 'postBody'] as const).forEach((category) => {
+    writeStoredCosmeticUnlockIds(category, next[category]);
+  });
+}
+
+/**
+ * 이 브라우저의 스킨 기록이 다른 계정이면 지우고, 지금 계정의 해금 목록만 남긴다.
+ * 금테 배지는 리더·운영진이 아니면 로컬에서도 바로 뺀다.
+ */
+export function applyAccountSkinSession(
+  uid: string,
+  rawUnlocks: unknown,
+  role: string | null | undefined
+): void {
+  if (!uid) return;
+  if (!localCosmeticStateBelongsTo(uid)) {
+    clearLocalCosmeticState();
+    markCosmeticLocalOwner(uid);
+    writeLocalUnlockSnapshot(withoutStaffOnlyBadge(parseStoredSkinUnlocks(rawUnlocks), role));
+    return;
+  }
+  if (isStaffRole(role)) return;
+  const badgeIds = readStoredCosmeticUnlockIds('badge').filter((id) => id !== ROLE_BADGE_ID);
+  writeStoredCosmeticUnlockIds('badge', badgeIds);
+  if (getEquippedCosmeticId('badge') === ROLE_BADGE_ID) {
+    writeLocalEquippedCosmeticSkins({ badge: null });
+  }
+}
 
 const UNLOCK_GUIDE = '마이페이지 → 설정에서 스킨을 적용할 수 있어요.';
 /** 이미 알림을 보낸 스킨 postId — localStorage 초기화/해금 회수 후에도 재발송 방지 */
@@ -291,6 +349,8 @@ function mergeIds(remote: string[], local: string[], known: (id: string) => bool
 /**
  * 조건을 달성하면 해금하고, 계정에 저장한다.
  * 한 번 받은 스킨은 조건이 바뀌어도 회수하지 않는다.
+ * 예외: 금테 배지는 리더·운영진이 아니면 계정과 이 브라우저에서 다시 잠근다.
+ * 이 브라우저 기록은 같은 계정일 때만 합친다. 다른 계정이 쓰다 남은 해금은 복사하지 않는다.
  * (체리 오라는 이스터에그 전용으로 여기서 다루지 않음)
  */
 export async function syncSkinUnlocksByMetrics(params: {
@@ -302,31 +362,43 @@ export async function syncSkinUnlocksByMetrics(params: {
   const metrics = await fetchSkinUnlockMetrics(uid, nickname || '');
   const unlocked: string[] = [];
   const quiet = hasGradeFxFullAccess(nickname) || hasCosmeticFullAccess(nickname);
+  const trustLocal = localCosmeticStateBelongsTo(uid);
+  const localGradeFx = trustLocal ? readStoredGradeFxUnlockIds() : [];
+  const localCosmetic = (category: CosmeticCategory) =>
+    trustLocal ? readStoredCosmeticUnlockIds(category) : [];
   const next: StoredSkinUnlocks = {
-    gradeFx: mergeIds(metrics.storedUnlocks.gradeFx, readStoredGradeFxUnlockIds(), (id) =>
+    gradeFx: mergeIds(metrics.storedUnlocks.gradeFx, localGradeFx, (id) =>
       Boolean(getGradeFxSkin(id))
     ),
     nickname: mergeIds(
       metrics.storedUnlocks.nickname,
-      readStoredCosmeticUnlockIds('nickname'),
+      localCosmetic('nickname'),
       (id) => Boolean(getCosmeticSkin('nickname', id))
     ),
     badge: mergeIds(
       metrics.storedUnlocks.badge,
-      readStoredCosmeticUnlockIds('badge'),
+      localCosmetic('badge'),
       (id) => Boolean(getCosmeticSkin('badge', id))
     ),
     postTitle: mergeIds(
       metrics.storedUnlocks.postTitle,
-      readStoredCosmeticUnlockIds('postTitle'),
+      localCosmetic('postTitle'),
       (id) => Boolean(getCosmeticSkin('postTitle', id))
     ),
     postBody: mergeIds(
       metrics.storedUnlocks.postBody,
-      readStoredCosmeticUnlockIds('postBody'),
+      localCosmetic('postBody'),
       (id) => Boolean(getCosmeticSkin('postBody', id))
     ),
   };
+
+  if (!metrics.isLeaderOrAdmin) {
+    next.badge = next.badge.filter((id) => id !== ROLE_BADGE_ID);
+  }
+  if (!trustLocal) {
+    clearLocalCosmeticState();
+    markCosmeticLocalOwner(uid);
+  }
 
   for (const id of next.gradeFx) rememberGradeFxUnlock(id);
   (['nickname', 'badge', 'postTitle', 'postBody'] as const).forEach((category) => {
@@ -368,12 +440,30 @@ export async function syncSkinUnlocksByMetrics(params: {
     }
   }
 
+  if (!metrics.isLeaderOrAdmin) {
+    next.badge = next.badge.filter((id) => id !== ROLE_BADGE_ID);
+  }
+
+  writeLocalUnlockSnapshot(next);
+  markCosmeticLocalOwner(uid);
+
   const changed = (Object.keys(next) as Array<keyof StoredSkinUnlocks>).some(
     (key) => !sameIds(next[key], metrics.storedUnlocks[key])
   );
-  if (changed) {
+  const equippedRoleBadge =
+    !metrics.isLeaderOrAdmin &&
+    (metrics.equippedBadgeId === ROLE_BADGE_ID || getEquippedCosmeticId('badge') === ROLE_BADGE_ID);
+  if (equippedRoleBadge) {
+    writeLocalEquippedCosmeticSkins({ badge: null });
+  }
+  if (changed || equippedRoleBadge) {
     try {
-      await updateDoc(doc(db, 'users', uid), { [SKIN_UNLOCKS_FIELD]: next });
+      await updateDoc(doc(db, 'users', uid), {
+        ...(changed ? { [SKIN_UNLOCKS_FIELD]: next } : {}),
+        ...(equippedRoleBadge
+          ? { [`${COSMETIC_SKINS_USER_FIELD}.badge`]: deleteField() }
+          : {}),
+      });
     } catch (error) {
       console.error('스킨 해금 목록 저장 실패:', error);
     }

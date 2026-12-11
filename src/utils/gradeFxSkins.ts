@@ -138,6 +138,19 @@ export function readStoredGradeFxUnlockIds(): GradeFxSkinId[] {
   );
 }
 
+/** 이 브라우저의 등급 효과 해금 목록을 계정 스냅샷으로 교체한다. */
+export function writeStoredGradeFxUnlockIds(ids: string[]): void {
+  const seen = new Set<string>();
+  const next: GradeFxSkinId[] = [];
+  ids.forEach((id) => {
+    if (!getGradeFxSkin(id) || seen.has(id)) return;
+    seen.add(id);
+    next.push(id as GradeFxSkinId);
+  });
+  localStorage.setItem(GRADE_FX_UNLOCKS_KEY, JSON.stringify(next));
+  emitGradeFxChange();
+}
+
 /** 이미 받은 스킨을 장착하지 않고 기록만 남긴다 */
 export function rememberGradeFxUnlock(skinId: string): void {
   if (!getGradeFxSkin(skinId)) return;

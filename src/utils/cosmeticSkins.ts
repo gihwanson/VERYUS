@@ -325,6 +325,19 @@ export function readStoredCosmeticUnlockIds(category: CosmeticCategory): string[
   );
 }
 
+/** 이 브라우저의 해금 목록을 계정 스냅샷으로 교체한다. 없는 항목은 지워진다. */
+export function writeStoredCosmeticUnlockIds(category: CosmeticCategory, ids: string[]): void {
+  const seen = new Set<string>();
+  const next: string[] = [];
+  ids.forEach((id) => {
+    if (!getCosmeticSkin(category, id) || seen.has(id)) return;
+    seen.add(id);
+    next.push(id);
+  });
+  localStorage.setItem(CATEGORY_KEYS[category].unlocks, JSON.stringify(next));
+  emitCosmeticChange();
+}
+
 /** 이미 받은 스킨을 장착하지 않고 기록만 남긴다 */
 export function rememberCosmeticUnlock(category: CosmeticCategory, skinId: string): void {
   if (!getCosmeticSkin(category, skinId)) return;

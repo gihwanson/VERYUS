@@ -17,6 +17,7 @@ import { subscribeToAnnouncementUnreadCount, subscribeToAnonymousChatUnreadCount
 import { initPushNotifications, removeCurrentPushToken } from './utils/pushNotificationService';
 import { mergeVeryusUserFromAuth, readVeryusUserFromStorage, writeVeryusUserToStorage } from './utils/veryusUserStorage';
 import { signOutDeletedAccount } from './utils/deletedAccountSession';
+import { clearLocalCosmeticState } from './utils/cosmeticLocalSession';
 import { subscribeAdminVerification } from './utils/adminSessionVerify';
 import { addLurkingScore } from './utils/simpleBoardNotification';
 import { CosmeticSkinsProvider } from './contexts/CosmeticSkinsContext';
@@ -860,6 +861,7 @@ function App() {
           );
         } else {
           localStorage.removeItem('veryus_user');
+          clearLocalCosmeticState();
           void removeCurrentPushToken().catch((err) =>
             console.error('푸시 토큰 정리(백그라운드) 실패:', err)
           );
