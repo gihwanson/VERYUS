@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -20,6 +21,7 @@ import {
   type ContestGradeRecord,
 } from './contestGradesAggregation';
 import { getEvaluationCreatedAtMs } from './evaluationMemberRound';
+import { preservedStrawberryUpdate } from './strawberryGrade';
 
 export const GRADE_BATTLE_CATEGORY = 'gradeBattle';
 export const GRADE_BATTLE_DAYS = 3;
@@ -186,7 +188,13 @@ export async function assignGradeBattleMemberGrade(params: {
   gradeEmoji: string;
 }): Promise<void> {
   const { postId, writerUid, gradeEmoji } = params;
-  await updateDoc(doc(db, 'users', writerUid), { grade: gradeEmoji });
+  const userRef = doc(db, 'users', writerUid);
+  const beforeSnap = await getDoc(userRef);
+  const before = beforeSnap.exists() ? beforeSnap.data() : null;
+  await updateDoc(userRef, {
+    grade: gradeEmoji,
+    ...preservedStrawberryUpdate(before, gradeEmoji),
+  });
   await syncUserGradeInDocuments(writerUid, gradeEmoji);
   await saveGradeBattleHistory(params);
   await updateDoc(doc(db, 'posts', postId), {

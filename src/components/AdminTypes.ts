@@ -28,7 +28,14 @@ export interface AdminUser {
   /** 설정에서 요청한 가입일(승인 전). 없으면 승인 대기 없음 */
   pendingCreatedAt?: Timestamp | Date;
   pendingCreatedAtRequestedAt?: Timestamp | Date;
-  /** 체리 → 딸기 신청 시 회원이 확인한 조건 */
+  /**
+   * 활동 등급과 별개인 딸기 자격.
+   * true이면 등급전으로 다른 등급을 받아도 연습실 예약이 가능하다.
+   */
+  hasStrawberryGrade?: boolean;
+  /** 설정에서 활동 등급은 유지한 채 딸기 자격만 신청 */
+  pendingStrawberryGrade?: boolean;
+  /** 딸기 신청 시 회원이 확인한 조건 */
   pendingStrawberryChecks?: {
     days100: boolean;
     newcomerOt: boolean;
@@ -111,6 +118,7 @@ export type SortOrder = 'asc' | 'desc';
 // 등급 시스템 정의
 export const GRADE_SYSTEM = {
   CHERRY: '🍒',
+  /** 체리 졸업 자격. 활동 등급과 별도로 부여되며, 없으면 연습실 예약 불가 */
   STRAWBERRY: '🍓',
   APPLE: '🍎',
   MELON: '🍈',

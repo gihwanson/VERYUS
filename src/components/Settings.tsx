@@ -27,6 +27,7 @@ import GlobalLoadingScreen from './GlobalLoadingScreen';
 import { NotificationService } from '../utils/notificationService';
 import { useUserProfile } from '../contexts/UserProfileContext';
 import { GRADE_NAMES, GRADE_ORDER, GRADE_SYSTEM } from './AdminTypes';
+import { userHasStrawberryGrade } from '../utils/strawberryGrade';
 import { 
   Edit, 
   Trash2, 
@@ -66,6 +67,8 @@ interface User {
   pendingGradeRequestedAt?: unknown;
   pendingCreatedAt?: any;
   pendingCreatedAtRequestedAt?: unknown;
+  hasStrawberryGrade?: boolean;
+  pendingStrawberryGrade?: boolean;
   pendingStrawberryChecks?: {
     days100: boolean;
     newcomerOt: boolean;
@@ -229,6 +232,8 @@ const Settings: React.FC = () => {
             pendingGradeRequestedAt: dbUser.pendingGradeRequestedAt,
             pendingCreatedAt: dbUser.pendingCreatedAt,
             pendingCreatedAtRequestedAt: dbUser.pendingCreatedAtRequestedAt,
+            hasStrawberryGrade: dbUser.hasStrawberryGrade === true,
+            pendingStrawberryGrade: dbUser.pendingStrawberryGrade === true,
             pendingStrawberryChecks: dbUser.pendingStrawberryChecks,
             profileImageUrl: (dbUser.profileImageUrl as string) || profile?.profileImageUrl || localUser?.profileImageUrl,
             notificationsEnabled:
@@ -339,16 +344,31 @@ const Settings: React.FC = () => {
         gradeMatches(user.grade, GRADE_SYSTEM.CHERRY, '체리') &&
         gradeMatches(chosenGrade, GRADE_SYSTEM.STRAWBERRY, '딸기');
       const signupDays = signupDaysFromCreatedAt(user.createdAt);
+      const lacksStrawberry = !userHasStrawberryGrade(user);
+      const checksComplete =
+        strawberryChecks.days100 && strawberryChecks.newcomerOt && strawberryChecks.offline3;
+      const anyStrawberryCheck =
+        strawberryChecks.days100 || strawberryChecks.newcomerOt || strawberryChecks.offline3;
 
       if (requestingStrawberry && !samePendingRequest) {
         if (signupDays < STRAWBERRY_MIN_DAYS) {
           toast.warning(`딸기 등급은 앱 가입일 기준 ${STRAWBERRY_MIN_DAYS}일 이후 신청할 수 있습니다. 현재 ${signupDays}일입니다.`);
           return;
         }
-        if (!strawberryChecks.days100 || !strawberryChecks.newcomerOt || !strawberryChecks.offline3) {
+        if (!checksComplete) {
           toast.warning('아래 사항을 모두 체크한 뒤 저장해 주세요.');
           return;
         }
+      }
+
+      if (lacksStrawberry && anyStrawberryCheck && !checksComplete) {
+        toast.warning('딸기 등급을 신청하려면 아래 사항을 모두 체크해 주세요.');
+        return;
+      }
+
+      if (lacksStrawberry && checksComplete && signupDays < STRAWBERRY_MIN_DAYS) {
+        toast.warning(`딸기 등급은 앱 가입일 기준 ${STRAWBERRY_MIN_DAYS}일 이후 신청할 수 있습니다. 현재 ${signupDays}일입니다.`);
+        return;
       }
 
       const updates: {
@@ -357,6 +377,7 @@ const Settings: React.FC = () => {
         pendingCreatedAtRequestedAt?: ReturnType<typeof serverTimestamp> | ReturnType<typeof deleteField>;
         pendingGrade?: string | ReturnType<typeof deleteField>;
         pendingGradeRequestedAt?: ReturnType<typeof serverTimestamp> | ReturnType<typeof deleteField>;
+        pendingStrawberryGrade?: boolean | ReturnType<typeof deleteField>;
         pendingStrawberryChecks?: User['pendingStrawberryChecks'] | ReturnType<typeof deleteField>;
       } = {
         intro: newIntro.trim()
@@ -364,27 +385,32 @@ const Settings: React.FC = () => {
 
       let toastExtra = '';
 
+      const submittingStrawberry = lacksStrawberry && checksComplete;
+
       if (chosenGrade === user.grade) {
         if (user.pendingGrade) {
           updates.pendingGrade = deleteField();
           updates.pendingGradeRequestedAt = deleteField();
           toastExtra = ' 등급 승인 요청을 취소했습니다.';
         }
-        if (user.pendingStrawberryChecks) {
-          updates.pendingStrawberryChecks = deleteField();
-        }
       } else if (!samePendingRequest) {
         updates.pendingGrade = chosenGrade;
         updates.pendingGradeRequestedAt = serverTimestamp();
-        if (requestingStrawberry) {
-          updates.pendingStrawberryChecks = {
-            days100: true,
-            newcomerOt: true,
-            offline3: true,
-            signupDays,
-          };
-        } else if (user.pendingStrawberryChecks) {
-          updates.pendingStrawberryChecks = deleteField();
+      }
+
+      if (submittingStrawberry) {
+        updates.pendingStrawberryGrade = true;
+        updates.pendingStrawberryChecks = {
+          days100: true,
+          newcomerOt: true,
+          offline3: true,
+          signupDays,
+        };
+      } else if (user.pendingStrawberryGrade || user.pendingStrawberryChecks) {
+        updates.pendingStrawberryGrade = deleteField();
+        updates.pendingStrawberryChecks = deleteField();
+        if (user.pendingStrawberryGrade) {
+          toastExtra += ' 딸기 등급 신청을 취소했습니다.';
         }
       }
 
@@ -402,13 +428,24 @@ const Settings: React.FC = () => {
 
       await updateDoc(doc(db, 'users', user.uid), updates);
 
-      if (chosenGrade !== user.grade && !samePendingRequest) {
+      const requestedGradeChange = chosenGrade !== user.grade && !samePendingRequest;
+      if (requestedGradeChange) {
         await NotificationService.notifyStaffOfPendingGradeRequest({
           requesterUid: user.uid,
           requesterNickname: user.nickname || '회원',
           requestedGrade: chosenGrade
         });
         toastExtra = ' 등급 변경 요청이 접수되었습니다. 운영진 승인 후 반영됩니다.';
+      }
+      if (submittingStrawberry && !user.pendingStrawberryGrade && !requestedGradeChange) {
+        await NotificationService.notifyStaffOfPendingGradeRequest({
+          requesterUid: user.uid,
+          requesterNickname: user.nickname || '회원',
+          requestedGrade: `${GRADE_SYSTEM.STRAWBERRY} 딸기`
+        });
+        toastExtra += ' 딸기 등급 신청이 접수되었습니다. 활동 등급은 유지되고, 운영진 승인 후 연습실 예약이 가능합니다.';
+      } else if (submittingStrawberry && requestedGradeChange) {
+        toastExtra += ' 딸기 등급도 함께 신청되었습니다.';
       }
 
       const updatedUser: User = {
@@ -419,20 +456,23 @@ const Settings: React.FC = () => {
       if (chosenGrade === user.grade) {
         delete updatedUser.pendingGrade;
         delete updatedUser.pendingGradeRequestedAt;
-        delete updatedUser.pendingStrawberryChecks;
       } else {
         updatedUser.pendingGrade = chosenGrade;
         if (!samePendingRequest) {
           updatedUser.pendingGradeRequestedAt = new Date();
         }
-        if (requestingStrawberry && !samePendingRequest) {
-          updatedUser.pendingStrawberryChecks = {
-            days100: true,
-            newcomerOt: true,
-            offline3: true,
-            signupDays,
-          };
-        }
+      }
+      if (submittingStrawberry) {
+        updatedUser.pendingStrawberryGrade = true;
+        updatedUser.pendingStrawberryChecks = {
+          days100: true,
+          newcomerOt: true,
+          offline3: true,
+          signupDays,
+        };
+      } else {
+        delete updatedUser.pendingStrawberryGrade;
+        delete updatedUser.pendingStrawberryChecks;
       }
 
       if (!joinDateChanged) {
@@ -705,8 +745,18 @@ const Settings: React.FC = () => {
               <strong>
                 {user.grade} {GRADE_NAMES[user.grade || ''] || ''}
               </strong>
-              입니다.
+              입니다. 체리는 딸기로 졸업해 둘을 같이 가질 수 없습니다. 사과 이상 등 다른 활동 등급은 딸기 자격과 함께 있을 수 있고, 딸기가 없으면 연습실을 예약할 수 없습니다.
             </p>
+            {userHasStrawberryGrade(user) && (
+              <div className="settings-pending-notice">
+                🍓 딸기 등급을 보유하고 있습니다. 체리가 아닌 활동 등급에서는 연습실 예약 자격이 유지됩니다.
+              </div>
+            )}
+            {user.pendingStrawberryGrade && !userHasStrawberryGrade(user) && (
+              <div className="settings-pending-notice">
+                딸기 등급 승인 대기 중입니다. 활동 등급은 그대로 유지됩니다.
+              </div>
+            )}
             {user.pendingGrade && user.pendingGrade !== user.grade && (
               <div className="settings-pending-notice">
                 승인 대기 중: {user.pendingGrade} {GRADE_NAMES[user.pendingGrade] || ''}
@@ -727,10 +777,12 @@ const Settings: React.FC = () => {
                 </option>
               ))}
             </select>
-            {gradeMatches(user.grade, GRADE_SYSTEM.CHERRY, '체리') &&
-              gradeMatches(newGrade, GRADE_SYSTEM.STRAWBERRY, '딸기') && (
+            {!userHasStrawberryGrade(user) && (
               <fieldset className="strawberry-checks">
-                <legend>아래 사항을 충족하셨나요?</legend>
+                <legend>딸기 등급 신청 — 아래 사항을 충족하셨나요?</legend>
+                <p className="settings-field-hint settings-field-hint--small">
+                  세 가지를 모두 체크한 뒤 저장하면 신청됩니다. 체리는 승인되면 딸기로 졸업하고, 다른 활동 등급은 그대로 둔 채 딸기 자격만 붙습니다.
+                </p>
                 <label className={signupDaysFromCreatedAt(user.createdAt) < STRAWBERRY_MIN_DAYS ? 'is-disabled' : ''}>
                   <input
                     type="checkbox"

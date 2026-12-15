@@ -10,6 +10,7 @@ import {
   formatMemberPassRate,
   type MemberPassRateStats,
 } from '../utils/memberEvaluationPassRate';
+import { displayGradeEmoji, showsStrawberryBesideGrade } from '../utils/strawberryGrade';
 
 // 로딩 컴포넌트
 export const LoadingSpinner: React.FC = () => (
@@ -92,7 +93,12 @@ export const UserCard: React.FC<UserCardProps> = ({
           <div className="user-name">
             <span>{user.nickname}</span>
             <div className="user-badges">
-              <span className="grade-badge">{user.grade}</span>
+              {displayGradeEmoji(user) ? (
+                <span className="grade-badge">{displayGradeEmoji(user)}</span>
+              ) : null}
+              {showsStrawberryBesideGrade(user) && (
+                <span className="grade-badge" title="활동 등급과 별도로 부여된 딸기 등급">🍓</span>
+              )}
               <span className={`role-badge ${user.role}`}>{user.role}</span>
             </div>
           </div>
@@ -187,14 +193,15 @@ export const UserCard: React.FC<UserCardProps> = ({
             </select>
             <select
               className="edit-select"
-              value={editingUser.grade}
+              value={editingUser.grade || ''}
               onChange={(e) => onEditChange('grade', e.target.value)}
             >
+              <option value="">활동 등급 없음</option>
               {(
                 (GRADES_FOR_ADMIN_SELECT as readonly string[]).includes(editingUser.grade)
                   ? GRADES_FOR_ADMIN_SELECT
                   : [editingUser.grade, ...GRADES_FOR_ADMIN_SELECT]
-              ).map((grade) => (
+              ).filter((grade) => grade).map((grade) => (
                 <option key={grade} value={grade}>
                   {grade} {GRADE_NAMES[grade] || grade}
                 </option>
@@ -211,6 +218,14 @@ export const UserCard: React.FC<UserCardProps> = ({
             />
           </label>
           <p className="edit-date-hint">저장하면 바로 반영되고, 대기 중인 가입일 변경 요청은 취소됩니다.</p>
+          <label className="edit-checkbox-label">
+            <input
+              type="checkbox"
+              checked={Boolean(editingUser.hasStrawberryGrade)}
+              onChange={(e) => onEditChange('hasStrawberryGrade', e.target.checked)}
+            />
+            딸기 등급 (연습실 예약, 활동 등급과 별개)
+          </label>
           <label className="edit-checkbox-label">
             <input
               type="checkbox"

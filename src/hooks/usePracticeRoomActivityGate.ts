@@ -2,31 +2,37 @@ import { useEffect, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
-  getPracticeRoomActivityDays,
-  PRACTICE_ROOM_MIN_ACTIVITY_DAYS,
-  practiceRoomActivityBlockMessage,
-} from '../utils/practiceRoomBookingRules';
+  PRACTICE_ROOM_STRAWBERRY_BLOCK_MESSAGE,
+  PRACTICE_ROOM_STRAWBERRY_NOTICE,
+  userHasStrawberryGrade,
+} from '../utils/strawberryGrade';
 
-/** 가입일 기준 활동기간이 100일 이하이면 연습실 예약을 막는다. 너래(무제한)는 제외 */
+/** 딸기 등급이 없으면 연습실 예약을 막는다. 너래(무제한)는 제외 */
 export function usePracticeRoomActivityGate(uid: string | undefined, isUnlimitedUser: boolean) {
-  const [activityDays, setActivityDays] = useState<number | null>(null);
+  const [hasStrawberry, setHasStrawberry] = useState<boolean | null>(null);
   const [checkFailed, setCheckFailed] = useState(false);
 
   useEffect(() => {
     if (!uid || isUnlimitedUser) {
-      setActivityDays(null);
+      setHasStrawberry(null);
       setCheckFailed(false);
       return;
     }
 
     let cancelled = false;
-    setActivityDays(null);
+    setHasStrawberry(null);
     setCheckFailed(false);
 
     getDoc(doc(db, 'users', uid))
       .then((snap) => {
         if (cancelled) return;
-        setActivityDays(getPracticeRoomActivityDays(snap.exists() ? snap.data()?.createdAt : null));
+        const data = snap.exists() ? snap.data() : null;
+        setHasStrawberry(
+          userHasStrawberryGrade({
+            grade: typeof data?.grade === 'string' ? data.grade : null,
+            hasStrawberryGrade: data?.hasStrawberryGrade === true,
+          })
+        );
       })
       .catch(() => {
         if (!cancelled) setCheckFailed(true);
@@ -40,21 +46,16 @@ export function usePracticeRoomActivityGate(uid: string | undefined, isUnlimited
   const blockMessage = (): string | null => {
     if (isUnlimitedUser) return null;
     if (checkFailed) {
-      return '활동기간을 확인하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.';
+      return '딸기 등급을 확인하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.';
     }
-    if (activityDays == null) {
-      return '활동기간을 확인하는 중입니다. 잠시 후 다시 시도해 주세요.';
+    if (hasStrawberry == null) {
+      return '딸기 등급을 확인하는 중입니다. 잠시 후 다시 시도해 주세요.';
     }
-    if (activityDays <= PRACTICE_ROOM_MIN_ACTIVITY_DAYS) {
-      return practiceRoomActivityBlockMessage(activityDays);
-    }
+    if (!hasStrawberry) return PRACTICE_ROOM_STRAWBERRY_BLOCK_MESSAGE;
     return null;
   };
 
-  const noticeText =
-    !isUnlimitedUser && activityDays != null && activityDays <= PRACTICE_ROOM_MIN_ACTIVITY_DAYS
-      ? `활동기간이 100일 이하인 멤버는 연습실을 예약할 수 없습니다. 현재 ${activityDays}일이며, 101일부터 예약할 수 있습니다.`
-      : null;
+  const noticeText = !isUnlimitedUser && hasStrawberry === false ? PRACTICE_ROOM_STRAWBERRY_NOTICE : null;
 
   return { blockMessage, noticeText };
 }

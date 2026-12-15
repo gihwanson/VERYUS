@@ -47,6 +47,7 @@ import { NotificationService } from '../utils/notificationService';
 import { enablePushNotifications, removeAllPushTokens } from '../utils/pushNotificationService';
 import { GRADE_NAMES, GRADE_ORDER, GRADE_SYSTEM } from './AdminTypes';
 import { getGradeEmoji, getGradeName } from '../utils/gradeDisplay';
+import { displayGradeEmoji, showsStrawberryBesideGrade } from '../utils/strawberryGrade';
 import GradeFxEmoji from './GradeFxEmoji';
 import {
   approvedSongCountsByNicknameFromDocs,
@@ -66,6 +67,7 @@ interface User {
   nickname: string;
   role: string;
   grade: string;
+  hasStrawberryGrade?: boolean;
   pendingGrade?: string;
   pendingGradeRequestedAt?: unknown;
   pendingCreatedAt?: any;
@@ -1582,13 +1584,20 @@ const MyPageClassic: React.FC = () => {
           }}>{user?.intro || '등록된 소개가 없습니다.'}</div>
           <div style={{ marginTop: 12, color: 'rgba(255, 255, 255, 0.9)', fontWeight: 600, fontSize: 15 }}>
             등급:{' '}
-            <GradeFxEmoji
-              grade={user?.grade || GRADE_SYSTEM.CHERRY}
-              writerUid={user?.uid}
-              writerNickname={user?.nickname}
-              applyEquippedFx={isOwner}
-            />{' '}
-            {getGradeName(user?.grade || GRADE_SYSTEM.CHERRY)}
+            {displayGradeEmoji(user) ? (
+              <>
+                <GradeFxEmoji
+                  grade={displayGradeEmoji(user)}
+                  writerUid={user?.uid}
+                  writerNickname={user?.nickname}
+                  applyEquippedFx={isOwner}
+                />{' '}
+                {getGradeName(displayGradeEmoji(user))}
+              </>
+            ) : (
+              '없음'
+            )}
+            {showsStrawberryBesideGrade(user) ? ' · 🍓' : ''}
           </div>
           {isOwner && (
             <div

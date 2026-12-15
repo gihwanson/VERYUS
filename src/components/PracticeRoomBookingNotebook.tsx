@@ -4,8 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { collection, query, where, getDocs, addDoc, deleteDoc, doc, Timestamp, orderBy, serverTimestamp, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { SUPER_ADMIN_NICKNAMES, GRADE_SYSTEM } from './AdminTypes';
-import { getGradeEmoji } from '../utils/gradeDisplay';
+import { SUPER_ADMIN_NICKNAMES } from './AdminTypes';
 import {
   loadPracticeRoomAlwaysOpenSettings,
   isDateInAlwaysOpenPeriod,
@@ -206,7 +205,7 @@ const PracticeRoomBookingNotebook: React.FC = () => {
   const isUnlimitedUser = Boolean(
     currentUser?.nickname && SUPER_ADMIN_NICKNAMES.includes(currentUser.nickname)
   );
-  const { blockMessage: practiceRoomActivityBlock, noticeText: activityPeriodNotice } =
+  const { blockMessage: practiceRoomStrawberryBlock, noticeText: strawberryNotice } =
     usePracticeRoomActivityGate(currentUser?.uid, isUnlimitedUser);
   const isAdminPriorityUser = isPracticeRoomAdminPriorityUser(currentUser) || isUnlimitedUser;
   /** 일요일 티켓팅: 예약자 닉네임/상세 비공개(팀 수만, 관리자 예약만 표시) */
@@ -256,12 +255,6 @@ const PracticeRoomBookingNotebook: React.FC = () => {
       defenderIsAdminPriority: reservationHasAdminPriority(leading),
     });
   };
-
-  const isCherryGradeUser = () =>
-    Boolean(currentUser && getGradeEmoji(currentUser.grade) === GRADE_SYSTEM.CHERRY);
-
-  const CHERRY_GRADE_BOOKING_MESSAGE =
-    '🍒 체리 등급 회원은 연습실 예약을 이용할 수 없습니다.\n\n체리 등급을 졸업(딸기 등급 이상)한 후 예약해 주세요.';
 
   // 연습실 운영 시간 설정 (09:00 ~ 22:00, 1시간 단위)
   const OPEN_TIME = 9;
@@ -1063,14 +1056,9 @@ const PracticeRoomBookingNotebook: React.FC = () => {
       return;
     }
 
-    if (!isUnlimitedUser && isCherryGradeUser()) {
-      notifyBooking(CHERRY_GRADE_BOOKING_MESSAGE);
-      return;
-    }
-
-    const activityBlock = practiceRoomActivityBlock();
-    if (activityBlock) {
-      notifyBooking(activityBlock);
+    const strawberryBlock = practiceRoomStrawberryBlock();
+    if (strawberryBlock) {
+      notifyBooking(strawberryBlock);
       return;
     }
 
@@ -1311,14 +1299,9 @@ const PracticeRoomBookingNotebook: React.FC = () => {
       return;
     }
 
-    if (!isUnlimitedUser && isCherryGradeUser()) {
-      notifyBooking(CHERRY_GRADE_BOOKING_MESSAGE);
-      return;
-    }
-
-    const activityBlock = practiceRoomActivityBlock();
-    if (activityBlock) {
-      notifyBooking(activityBlock);
+    const strawberryBlock = practiceRoomStrawberryBlock();
+    if (strawberryBlock) {
+      notifyBooking(strawberryBlock);
       return;
     }
 
@@ -2228,18 +2211,9 @@ const PracticeRoomBookingNotebook: React.FC = () => {
         </div>
       </header>
 
-      {!isUnlimitedUser && isCherryGradeUser() && (
-        <div
-          className="cherry-grade-booking-notice"
-          role="status"
-        >
-          🍒 체리 등급 회원은 연습실 예약을 이용할 수 없습니다. 체리 등급을 졸업(딸기 등급 이상)한 후 예약해 주세요.
-        </div>
-      )}
-
-      {activityPeriodNotice && !isCherryGradeUser() && (
+      {strawberryNotice && (
         <div className="cherry-grade-booking-notice" role="status">
-          {activityPeriodNotice}
+          {strawberryNotice}
         </div>
       )}
 

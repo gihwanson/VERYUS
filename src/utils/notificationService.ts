@@ -792,22 +792,34 @@ export class NotificationService {
     /** 반려 사유. 있으면 회원 알림 문장 뒤에 붙인다 */
     reason?: string;
     joinDateChange?: boolean;
+    /** 활동 등급은 유지하고 딸기 자격만 승인·반려 */
+    strawberryOnly?: boolean;
+    /** 활동 등급 변경과 함께 딸기 자격도 처리 */
+    strawberryAlso?: boolean;
   }): Promise<void> {
-    const { toUid, approved, gradeEmoji, gradeName, reason, joinDateChange } = params;
+    const { toUid, approved, gradeEmoji, gradeName, reason, joinDateChange, strawberryOnly, strawberryAlso } = params;
     const label =
       gradeEmoji && gradeName ? `${gradeEmoji} ${gradeName}` : gradeEmoji || gradeName || '';
     const trimmedReason = reason?.trim().replace(/\s+/g, ' ');
     let message: string;
-    if (approved) {
+    if (approved && strawberryOnly) {
+      message = '딸기 등급이 부여되었습니다. 기존 활동 등급은 유지되며, 연습실 예약이 가능합니다.';
+    } else if (approved) {
       message = label
         ? `요청하신 등급으로 변경되었습니다. (${label})`
         : '요청하신 등급으로 변경되었습니다.';
+      if (strawberryAlso) message += ' 딸기 등급도 함께 부여되었습니다.';
+    } else if (strawberryOnly) {
+      message = '딸기 등급 신청이 반려되었습니다. 기존 활동 등급은 유지됩니다.';
     } else if (label && joinDateChange) {
       message = '등급·가입일 변경 요청이 반려되었습니다. 기존 등급과 가입일이 유지됩니다.';
     } else if (joinDateChange && !label) {
       message = '가입일 변경 요청이 반려되었습니다. 기존 가입일이 유지됩니다.';
     } else {
       message = '등급 변경 요청이 반려되었습니다. 프로필에 반영된 등급이 유지됩니다.';
+    }
+    if (!approved && strawberryAlso && !strawberryOnly) {
+      message += ' 딸기 등급 신청도 함께 반려되었습니다.';
     }
     if (!approved && trimmedReason) {
       message += ` 사유: ${trimmedReason}`;

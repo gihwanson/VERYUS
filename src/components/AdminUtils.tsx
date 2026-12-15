@@ -950,7 +950,7 @@ export const logAdminAction = async (
   afterValue?: any
 ) => {
   try {
-    const logData: Omit<AdminLog, 'id' | 'timestamp'> = {
+    const logData: Record<string, unknown> = {
       adminUid,
       adminNickname,
       action,
@@ -959,9 +959,12 @@ export const logAdminAction = async (
       targetNickname,
       beforeValue,
       afterValue,
-      ipAddress: '127.0.0.1', // 실제로는 클라이언트 IP 가져오기
+      ipAddress: '127.0.0.1',
       userAgent: navigator.userAgent
     };
+    Object.keys(logData).forEach((key) => {
+      if (logData[key] === undefined) delete logData[key];
+    });
 
     await addDoc(collection(db, 'admin_logs'), {
       ...logData,

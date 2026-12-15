@@ -113,6 +113,7 @@ import { FaUsers, FaUserShield, FaChartPie, FaFire } from "react-icons/fa";
 import { subscribeAdminVerification } from '../utils/adminSessionVerify';
 import type { VeryusUser } from '../utils/veryusUserStorage';
 import { NotificationService } from '../utils/notificationService';
+import { displayGradeEmoji, isCherryGrade, isStrawberryGrade, preservedStrawberryUpdate, showsStrawberryBesideGrade, userHasStrawberryGrade } from '../utils/strawberryGrade';
 import { collectApprovedSongsForNickname } from '../utils/approvedSongMemberCleanup';
 import { saveApprovedSongDeletionAudit } from '../utils/approvedSongDeletionAudit';
 import { markEmailRegistrationDeleted } from '../utils/emailRegistrationHistory';
@@ -195,6 +196,9 @@ const AdminPanel: React.FC = () => {
   // 벌크 액션 모달 상태
   const [showBulkGradeModal, setShowBulkGradeModal] = useState(false);
   const [showBulkRoleModal, setShowBulkRoleModal] = useState(false);
+  const [showBulkStrawberryModal, setShowBulkStrawberryModal] = useState(false);
+  const [bulkStrawberryScope, setBulkStrawberryScope] = useState<'missing' | 'selected'>('missing');
+  const [strawberryGrantNotice, setStrawberryGrantNotice] = useState<string | null>(null);
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
   const [bulkActionResult, setBulkActionResult] = useState<{ success: number; failed: number; errors: string[] } | null>(null);
 
@@ -239,9 +243,9 @@ const AdminPanel: React.FC = () => {
       // 회원가입 이메일 중복(where email ==)은 그 문서를 찾으므로 관리자 목록과 불일치가 날 수 있음.
       const snapshot = await getDocs(collection(db, 'users'));
       
-      const usersData = snapshot.docs.map(doc => ({
-        uid: doc.id,
-        ...doc.data()
+      const usersData = snapshot.docs.map((docSnap) => ({
+        ...docSnap.data(),
+        uid: docSnap.id,
       })) as AdminUser[];
       
       setUsers(usersData);
@@ -293,7 +297,10 @@ const AdminPanel: React.FC = () => {
   const pendingGradeRequests = useMemo(
     () =>
       users.filter(
-        (u) => Boolean(u.pendingGrade?.trim()) || Boolean(u.pendingCreatedAt)
+        (u) =>
+          Boolean(u.pendingGrade?.trim()) ||
+          Boolean(u.pendingCreatedAt) ||
+          Boolean(u.pendingStrawberryGrade)
       ),
     [users]
   );
@@ -493,6 +500,18 @@ const AdminPanel: React.FC = () => {
     try {
       const userRef = doc(db, 'users', user.uid);
       
+      let nextGrade = editingUser.grade || '';
+      let nextHasStrawberry = Boolean(editingUser.hasStrawberryGrade);
+      if (!nextHasStrawberry && isStrawberryGrade(nextGrade)) {
+        nextGrade = GRADE_SYSTEM.CHERRY;
+      }
+      if (isCherryGrade(nextGrade) && nextHasStrawberry) {
+        nextGrade = GRADE_SYSTEM.STRAWBERRY;
+        nextHasStrawberry = true;
+      } else if (isCherryGrade(nextGrade)) {
+        nextHasStrawberry = false;
+      }
+
       // 변경 사항 추적
       const changes: Record<string, { before: any; after: any }> = {};
       if (editingUser.nickname !== user.nickname) {
@@ -501,13 +520,19 @@ const AdminPanel: React.FC = () => {
       if (editingUser.role !== user.role) {
         changes.role = { before: user.role, after: editingUser.role };
       }
-      if (editingUser.grade !== user.grade) {
-        changes.grade = { before: user.grade, after: editingUser.grade };
+      if (nextGrade !== user.grade) {
+        changes.grade = { before: user.grade, after: nextGrade };
       }
       if (Boolean(editingUser.isRegularMember) !== Boolean(user.isRegularMember)) {
         changes.isRegularMember = {
           before: Boolean(user.isRegularMember),
           after: Boolean(editingUser.isRegularMember)
+        };
+      }
+      if (nextHasStrawberry !== userHasStrawberryGrade(user)) {
+        changes['딸기 등급'] = {
+          before: userHasStrawberryGrade(user),
+          after: nextHasStrawberry
         };
       }
       const beforeJoinDate = createdAtToDateInput(user.createdAt);
@@ -530,10 +555,12 @@ const AdminPanel: React.FC = () => {
         pendingCreatedAt?: ReturnType<typeof deleteField>;
         pendingCreatedAtRequestedAt?: ReturnType<typeof deleteField>;
         isRegularMember?: boolean | ReturnType<typeof deleteField>;
+        hasStrawberryGrade?: boolean;
       } = {
         nickname: editingUser.nickname,
         role: editingUser.role,
-        grade: editingUser.grade
+        grade: nextGrade,
+        hasStrawberryGrade: nextHasStrawberry
       };
       if (nextCreatedAt && editingJoinDate !== beforeJoinDate) {
         userPatch.createdAt = nextCreatedAt;
@@ -555,7 +582,7 @@ const AdminPanel: React.FC = () => {
         await updateUserNicknameInPosts(user.nickname, editingUser.nickname);
       }
       if (changes.grade) {
-        await syncUserGradeInDocuments(user.uid, editingUser.grade);
+        await syncUserGradeInDocuments(user.uid, nextGrade);
       }
       
       // 로그 기록
@@ -571,7 +598,7 @@ const AdminPanel: React.FC = () => {
         user.uid,
         user.nickname,
         { nickname: user.nickname, role: user.role, grade: user.grade },
-        { nickname: editingUser.nickname, role: editingUser.role, grade: editingUser.grade }
+        { nickname: editingUser.nickname, role: editingUser.role, grade: nextGrade }
       );
       
       await fetchUsers();
@@ -1196,6 +1223,110 @@ const AdminPanel: React.FC = () => {
     }
   };
 
+  const membersMissingStrawberry = useMemo(
+    () => users.filter((user) => !userHasStrawberryGrade(user)),
+    [users]
+  );
+  const selectedMembersMissingStrawberry = useMemo(
+    () => membersMissingStrawberry.filter((user) => selectedUserUids.includes(user.uid)),
+    [membersMissingStrawberry, selectedUserUids]
+  );
+
+  const handleBulkGrantStrawberry = async () => {
+    if (!currentUser) return;
+    const targets =
+      bulkStrawberryScope === 'selected' ? selectedMembersMissingStrawberry : membersMissingStrawberry;
+    if (targets.length === 0) {
+      alert('딸기 등급을 새로 부여할 회원이 없습니다.');
+      return;
+    }
+    setBulkActionLoading(true);
+    setStrawberryGrantNotice(null);
+    // 보안 규칙 isAdmin()이 회원 문서를 읽고, 배치 한 번은 그 조회를 20회까지만 허용한다.
+    // 51명을 한 배치에 넣으면 전체가 거절되므로 8명씩 나눈다.
+    const CHUNK = 8;
+    let success = 0;
+    let failed = 0;
+    let firstError = '';
+    const grantedUids = new Set<string>();
+    const noteError = (error: unknown) => {
+      console.error('딸기 등급 일괄 부여 실패:', error);
+      if (!firstError) firstError = error instanceof Error ? error.message : String(error);
+    };
+    const commitGrant = async (slice: typeof targets) => {
+      const batch = writeBatch(db);
+      slice.forEach((user) => {
+        const patch: Record<string, ReturnType<typeof deleteField> | boolean | string> = {
+          hasStrawberryGrade: true,
+        };
+        if (isCherryGrade(user.grade)) patch.grade = GRADE_SYSTEM.STRAWBERRY;
+        if (user.pendingStrawberryGrade) patch.pendingStrawberryGrade = deleteField();
+        if (user.pendingStrawberryChecks) patch.pendingStrawberryChecks = deleteField();
+        batch.update(doc(db, 'users', user.uid), patch);
+      });
+      await batch.commit();
+    };
+    try {
+      for (let i = 0; i < targets.length; i += CHUNK) {
+        const slice = targets.slice(i, i + CHUNK);
+        try {
+          await commitGrant(slice);
+          slice.forEach((user) => grantedUids.add(user.uid));
+          success += slice.length;
+        } catch (error) {
+          noteError(error);
+          for (const user of slice) {
+            try {
+              await commitGrant([user]);
+              grantedUids.add(user.uid);
+              success += 1;
+            } catch (oneError) {
+              noteError(oneError);
+              failed += 1;
+            }
+          }
+        }
+      }
+
+      if (grantedUids.size > 0) {
+        setUsers((prev) =>
+          prev.map((user) =>
+            grantedUids.has(user.uid)
+              ? {
+                  ...user,
+                  grade: isCherryGrade(user.grade) ? GRADE_SYSTEM.STRAWBERRY : user.grade,
+                  hasStrawberryGrade: true,
+                  pendingStrawberryGrade: undefined,
+                  pendingStrawberryChecks: undefined,
+                }
+              : user
+          )
+        );
+      }
+
+      await logAdminAction(
+        currentUser.uid,
+        adminLogName(currentUser),
+        'bulk_action',
+        `딸기 등급을 ${success}명에게 일괄 부여했습니다.${failed ? ` 실패 ${failed}명.` : ''} 활동 등급은 유지했습니다.`,
+        undefined,
+        undefined,
+        undefined,
+        { granted: success, failed, scope: bulkStrawberryScope }
+      );
+      await fetchUsers();
+      setShowBulkStrawberryModal(false);
+      const reason = firstError ? ` 사유: ${firstError.slice(0, 140)}` : '';
+      setStrawberryGrantNotice(
+        failed
+          ? `딸기 등급 부여: 성공 ${success}명, 실패 ${failed}명.${reason}`
+          : `딸기 등급 ${success}명에게 부여했습니다. 활동 등급은 그대로이고, 닉네임 옆 🍓 표시가 자격입니다.`
+      );
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
+
   // 벌크 등급 변경 (로그 포함)
   const handleBulkGradeChange = async () => {
     if (!window.confirm(`선택된 ${selectedUserUids.length}명의 등급을 ${GRADE_NAMES[bulkGrade]}로 변경하시겠습니까?`)) return;
@@ -1216,7 +1347,10 @@ const AdminPanel: React.FC = () => {
         }
 
         const userRef = doc(db, 'users', uid);
-        await updateDoc(userRef, { grade: bulkGrade });
+        await updateDoc(userRef, {
+          grade: bulkGrade,
+          ...preservedStrawberryUpdate(user, bulkGrade)
+        });
         await syncUserGradeInDocuments(uid, bulkGrade);
         
         // 로그 기록
@@ -1539,6 +1673,16 @@ const AdminPanel: React.FC = () => {
         >
           등급 일괄 변경
         </button>
+        <button
+          className="bulk-action-btn"
+          onClick={() => {
+            setBulkStrawberryScope('selected');
+            setShowBulkStrawberryModal(true);
+          }}
+          disabled={bulkActionLoading}
+        >
+          딸기 등급 부여
+        </button>
         <button 
           className="bulk-action-btn" 
           onClick={() => setShowBulkRoleModal(true)}
@@ -1600,6 +1744,18 @@ const AdminPanel: React.FC = () => {
         </div>
         <div className="header-right">
           <button
+            type="button"
+            className="strawberry-bulk-btn"
+            onClick={() => {
+              setBulkStrawberryScope('missing');
+              setShowBulkStrawberryModal(true);
+            }}
+            disabled={bulkActionLoading}
+            title="딸기가 없는 회원에게 딸기 등급을 부여합니다. 활동 등급은 바꾸지 않습니다."
+          >
+            딸기 일괄 부여
+          </button>
+          <button
             className="add-user-btn"
             onClick={() => {
               setShowAddUserModal(true);
@@ -1623,6 +1779,11 @@ const AdminPanel: React.FC = () => {
         </div>
       </div>
       
+      {strawberryGrantNotice && (
+        <p className="strawberry-grant-notice" role="status">
+          {strawberryGrantNotice}
+        </p>
+      )}
       {filteredUsers.length === 0 ? (
         <EmptyState message="검색 조건에 맞는 사용자가 없습니다." />
       ) : (
@@ -1642,7 +1803,12 @@ const AdminPanel: React.FC = () => {
                   user={user}
                   isEditing={editingUser?.uid === user.uid}
                   onEdit={() => {
-                    setEditingUser(user);
+                    setEditingUser({
+                      ...user,
+                      hasStrawberryGrade:
+                        user.hasStrawberryGrade === true ||
+                        (user.hasStrawberryGrade !== false && isStrawberryGrade(user.grade)),
+                    });
                     setEditingJoinDate(createdAtToDateInput(user.createdAt));
                   }}
                   onSave={() => handleUpdateUser(user)}
@@ -1659,7 +1825,24 @@ const AdminPanel: React.FC = () => {
                   onJoinDateChange={setEditingJoinDate}
                   onEditChange={(field, value) => {
                     if (editingUser) {
-                      setEditingUser({ ...editingUser, [field]: value });
+                      const next = { ...editingUser, [field]: value };
+                      if (field === 'grade' && isStrawberryGrade(String(value))) {
+                        next.hasStrawberryGrade = true;
+                      }
+                      if (field === 'grade' && isCherryGrade(String(value))) {
+                        next.hasStrawberryGrade = false;
+                      }
+                      if (field === 'hasStrawberryGrade' && value === true && isCherryGrade(editingUser.grade)) {
+                        next.grade = GRADE_SYSTEM.STRAWBERRY;
+                        next.hasStrawberryGrade = true;
+                      }
+                      if (field === 'hasStrawberryGrade' && value === false) {
+                        next.hasStrawberryGrade = false;
+                        if (isStrawberryGrade(editingUser.grade)) {
+                          next.grade = GRADE_SYSTEM.CHERRY;
+                        }
+                      }
+                      setEditingUser(next);
                     }
                   }}
                   existingLeaderUid={existingLeader?.uid}
@@ -1718,7 +1901,7 @@ const AdminPanel: React.FC = () => {
         <span className="grade-approval-count">{pendingGradeRequests.length}</span>
       </h3>
       {pendingGradeRequests.length === 0 ? (
-        <p className="grade-approval-empty">설정에서 등급 변경을 요청한 회원이 없습니다.</p>
+        <p className="grade-approval-empty">설정에서 등급 변경이나 딸기 등급을 요청한 회원이 없습니다.</p>
       ) : (
         <div className="grade-approval-card-grid">
           {pendingGradeRequests.map((u) => (
@@ -1762,6 +1945,15 @@ const AdminPanel: React.FC = () => {
                   <span className="grade-approval-arrow">→</span>
                   <span className="grade-approval-to">
                     가입일 {formatDate(u.pendingCreatedAt)}
+                  </span>
+                </div>
+              )}
+              {u.pendingStrawberryGrade && (
+                <div className="grade-approval-diff">
+                  <span className="grade-approval-from">딸기 등급 신청</span>
+                  <span className="grade-approval-arrow">→</span>
+                  <span className="grade-approval-to">
+                    {u.pendingGrade ? '활동 등급과 별도로 부여' : `활동 등급 ${u.grade} ${GRADE_NAMES[u.grade] || ''} 유지`}
                   </span>
                 </div>
               )}
@@ -1883,7 +2075,10 @@ const AdminPanel: React.FC = () => {
       try {
         const nextGrade = getNextGrade(user.grade);
         const userRef = doc(db, 'users', user.uid);
-        await updateDoc(userRef, { grade: nextGrade });
+        await updateDoc(userRef, {
+          grade: nextGrade,
+          ...preservedStrawberryUpdate(user, nextGrade)
+        });
         await syncUserGradeInDocuments(user.uid, nextGrade);
         
         // 로그 기록
@@ -1917,7 +2112,10 @@ const AdminPanel: React.FC = () => {
     
     try {
       const userRef = doc(db, 'users', user.uid);
-      await updateDoc(userRef, { grade: nextGrade });
+      await updateDoc(userRef, {
+        grade: nextGrade,
+        ...preservedStrawberryUpdate(user, nextGrade)
+      });
       await syncUserGradeInDocuments(user.uid, nextGrade);
       
       // 로그 기록
@@ -1946,19 +2144,37 @@ const AdminPanel: React.FC = () => {
 
   const handleApprovePendingGrade = async (target: AdminUser) => {
     if (!currentUser) return;
-    if (!target.pendingGrade && !target.pendingCreatedAt) return;
-    const nextGrade = target.pendingGrade;
+    if (!target.pendingGrade && !target.pendingCreatedAt && !target.pendingStrawberryGrade) return;
+    const strawberryOnly = Boolean(target.pendingStrawberryGrade) && !target.pendingGrade;
+    const strawberryAlso = Boolean(target.pendingStrawberryGrade) && Boolean(target.pendingGrade) && !isStrawberryGrade(target.pendingGrade);
     try {
       const updates: Record<string, any> = {
         pendingGrade: deleteField(),
         pendingGradeRequestedAt: deleteField(),
         pendingCreatedAt: deleteField(),
         pendingCreatedAtRequestedAt: deleteField(),
+        pendingStrawberryGrade: deleteField(),
         pendingStrawberryChecks: deleteField()
       };
 
+      const graduateCherry =
+        Boolean(target.pendingStrawberryGrade) &&
+        !target.pendingGrade &&
+        isCherryGrade(target.grade);
       if (target.pendingGrade) {
         updates.grade = target.pendingGrade;
+      } else if (graduateCherry) {
+        updates.grade = GRADE_SYSTEM.STRAWBERRY;
+      }
+      const gradeAfter = (updates.grade as string | undefined) || target.grade;
+      if (isCherryGrade(gradeAfter)) {
+        updates.hasStrawberryGrade = false;
+      } else if (
+        target.pendingStrawberryGrade ||
+        isStrawberryGrade(gradeAfter) ||
+        userHasStrawberryGrade(target)
+      ) {
+        updates.hasStrawberryGrade = true;
       }
       if (target.pendingCreatedAt) {
         updates.createdAt = target.pendingCreatedAt;
@@ -1967,13 +2183,21 @@ const AdminPanel: React.FC = () => {
       await updateDoc(doc(db, 'users', target.uid), {
         ...updates
       });
-      if (target.pendingGrade) {
-        await syncUserGradeInDocuments(target.uid, target.pendingGrade);
+      if (target.pendingGrade || graduateCherry) {
+        const appliedGrade = graduateCherry ? GRADE_SYSTEM.STRAWBERRY : target.pendingGrade!;
+        await syncUserGradeInDocuments(target.uid, appliedGrade);
         await NotificationService.notifyUserGradeRequestResolved({
           toUid: target.uid,
           approved: true,
-          gradeEmoji: target.pendingGrade,
-          gradeName: GRADE_NAMES[target.pendingGrade] || ''
+          gradeEmoji: appliedGrade,
+          gradeName: GRADE_NAMES[appliedGrade] || '',
+          strawberryAlso: graduateCherry ? false : strawberryAlso
+        });
+      } else if (strawberryOnly) {
+        await NotificationService.notifyUserGradeRequestResolved({
+          toUid: target.uid,
+          approved: true,
+          strawberryOnly: true
         });
       }
       await logAdminAction(
@@ -2011,8 +2235,10 @@ const AdminPanel: React.FC = () => {
   const handleRejectPendingGrade = async () => {
     const target = rejectTarget;
     if (!currentUser || !target) return;
-    if (!target.pendingGrade && !target.pendingCreatedAt) return;
+    if (!target.pendingGrade && !target.pendingCreatedAt && !target.pendingStrawberryGrade) return;
     const reason = rejectReason.trim().replace(/\s+/g, ' ').slice(0, 300);
+    const strawberryOnly = Boolean(target.pendingStrawberryGrade) && !target.pendingGrade;
+    const strawberryAlso = Boolean(target.pendingStrawberryGrade) && Boolean(target.pendingGrade);
     setRejectingPending(true);
     try {
       await updateDoc(doc(db, 'users', target.uid), {
@@ -2020,6 +2246,7 @@ const AdminPanel: React.FC = () => {
         pendingGradeRequestedAt: deleteField(),
         pendingCreatedAt: deleteField(),
         pendingCreatedAtRequestedAt: deleteField(),
+        pendingStrawberryGrade: deleteField(),
         pendingStrawberryChecks: deleteField()
       });
       await NotificationService.notifyUserGradeRequestResolved({
@@ -2028,7 +2255,9 @@ const AdminPanel: React.FC = () => {
         gradeEmoji: target.pendingGrade,
         gradeName: target.pendingGrade ? GRADE_NAMES[target.pendingGrade] || '' : undefined,
         reason: reason || undefined,
-        joinDateChange: Boolean(target.pendingCreatedAt)
+        joinDateChange: Boolean(target.pendingCreatedAt),
+        strawberryOnly,
+        strawberryAlso
       });
       await logAdminAction(
         currentUser.uid,
@@ -2123,7 +2352,10 @@ const AdminPanel: React.FC = () => {
                       </td>
                       <td>
                         <span className="grade-badge-large">
-                          {user.grade} {GRADE_NAMES[user.grade]}
+                          {displayGradeEmoji(user)
+                            ? `${displayGradeEmoji(user)} ${GRADE_NAMES[displayGradeEmoji(user)] || ''}`
+                            : '없음'}
+                          {showsStrawberryBesideGrade(user) ? ' · 🍓' : ''}
                         </span>
                       </td>
                       <td>{formatDate(user.createdAt)}</td>
@@ -2466,7 +2698,10 @@ const AdminPanel: React.FC = () => {
                 <div className="user-detail-info">
                   <h3>{selectedUser.nickname}</h3>
                   <div className="detail-badges">
-                    <span className="detail-badge-grade">{selectedUser.grade}</span>
+                    <span className="detail-badge-grade">{displayGradeEmoji(selectedUser)}</span>
+                    {showsStrawberryBesideGrade(selectedUser) && (
+                      <span className="detail-badge-grade" title="활동 등급과 별개인 딸기 등급">🍓</span>
+                    )}
                     <RoleDisplay role={selectedUser.role} />
                   </div>
                 </div>
@@ -2736,6 +2971,68 @@ const AdminPanel: React.FC = () => {
                   setNewUser({ nickname: '', password: '', grade: GRADE_SYSTEM.CHERRY, role: ROLE_SYSTEM.MEMBER });
                   setShowPassword(false);
                 }} className="cancel-btn">
+                  취소
+                </button>
+              </div>
+            </div>
+          </div>
+        </div></ModalPortal>
+      )}
+
+      {showBulkStrawberryModal && (
+        <ModalPortal><div className="modal-overlay admin-modal-overlay" onClick={() => { if (!bulkActionLoading) setShowBulkStrawberryModal(false); }}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>딸기 등급 일괄 부여</h2>
+              <button className="close-btn" onClick={() => setShowBulkStrawberryModal(false)} disabled={bulkActionLoading}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="form-hint">
+                체리는 딸기로 졸업하므로 등급이 🍓로 바뀝니다. 사과, 멜론, 수박, 지구, 토성, 태양, 은하, 초승달, 별처럼 체리가 아닌 등급은 그대로 두고 🍓만 붙입니다. 이미 딸기가 있는 회원은 건너뜁니다.
+              </p>
+              <div className="form-group strawberry-scope-options">
+                <label>
+                  <input
+                    type="radio"
+                    name="bulk-strawberry-scope"
+                    checked={bulkStrawberryScope === 'missing'}
+                    onChange={() => setBulkStrawberryScope('missing')}
+                    disabled={bulkActionLoading}
+                  />{' '}
+                  딸기가 없는 전체 회원 ({membersMissingStrawberry.length}명)
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="bulk-strawberry-scope"
+                    checked={bulkStrawberryScope === 'selected'}
+                    onChange={() => setBulkStrawberryScope('selected')}
+                    disabled={bulkActionLoading || selectedUserUids.length === 0}
+                  />{' '}
+                  선택한 회원 중 딸기가 없는 회원 ({selectedMembersMissingStrawberry.length}명
+                  {selectedUserUids.length === 0 ? ', 선택된 회원 없음' : ''})
+                </label>
+              </div>
+              <div className="modal-actions">
+                <button
+                  onClick={() => void handleBulkGrantStrawberry()}
+                  className="save-btn"
+                  disabled={
+                    bulkActionLoading ||
+                    (bulkStrawberryScope === 'missing'
+                      ? membersMissingStrawberry.length === 0
+                      : selectedMembersMissingStrawberry.length === 0)
+                  }
+                >
+                  {bulkActionLoading ? '부여 중...' : '딸기 등급 부여'}
+                </button>
+                <button
+                  onClick={() => setShowBulkStrawberryModal(false)}
+                  className="cancel-btn"
+                  disabled={bulkActionLoading}
+                >
                   취소
                 </button>
               </div>

@@ -893,6 +893,44 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
+}
+.strawberry-bulk-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #fff;
+  color: #9f1239;
+  border: 1px solid #fda4af;
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.strawberry-bulk-btn:hover:not(:disabled) {
+  background: #fff1f2;
+}
+.strawberry-bulk-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.strawberry-scope-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.strawberry-scope-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.strawberry-grant-notice {
+  margin: 0 16px 12px;
+  padding: 0;
+  color: inherit;
+  font-weight: 600;
 }
 .add-user-btn {
   display: flex;
@@ -4015,3 +4053,4 @@
   box-shadow: 2px 3px 0 rgba(139, 115, 85, 0.08) !important;
   color: var(--paper-ink, #2c2416) !important;
 }
+
