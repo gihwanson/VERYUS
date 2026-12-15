@@ -1117,5 +1117,90 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    match /mentorRequests/{requestId} {
+      allow read: if signedIn() && (
+        isNerae()
+        || request.auth.uid == resource.data.menteeUid
+        || request.auth.uid == resource.data.mentorUid
+      );
+      allow create: if signedIn()
+        && request.resource.data.menteeUid == request.auth.uid
+        && request.resource.data.mentorUid is string
+        && request.resource.data.mentorUid.size() > 0
+        && request.resource.data.mentorUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == resource.data.menteeUid
+          && request.resource.data.menteeUid == resource.data.menteeUid
+          && request.resource.data.mentorUid == resource.data.mentorUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt', 'menteeNickname'])
+          && (
+            request.resource.data.status == resource.data.status
+            || (
+              (resource.data.status == 'pending' || resource.data.status == 'accepted')
+              && request.resource.data.status == 'cancelled'
+            )
+          )
+        )
+        || (
+          request.auth.uid == resource.data.mentorUid
+          && request.resource.data.menteeUid == resource.data.menteeUid
+          && request.resource.data.mentorUid == resource.data.mentorUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt', 'resolvedAt', 'mentorNickname'])
+          && (
+            request.resource.data.status == resource.data.status
+            || (
+              resource.data.status == 'pending'
+              && (
+                request.resource.data.status == 'accepted'
+                || request.resource.data.status == 'rejected_by_mentor'
+                || request.resource.data.status == 'cancelled'
+              )
+            )
+            || (
+              resource.data.status == 'accepted'
+              && request.resource.data.status == 'withdrawn'
+            )
+          )
+        )
+        || isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    match /mentorPairs/{pairId} {
+      allow read: if signedIn();
+      allow create: if isNerae()
+        && request.resource.data.status == 'active';
+      allow update: if signedIn() && (
+        (
+          (request.auth.uid == resource.data.menteeUid || request.auth.uid == resource.data.mentorUid)
+          && request.resource.data.menteeUid == resource.data.menteeUid
+          && request.resource.data.mentorUid == resource.data.mentorUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt', 'endedAtMs', 'menteeNickname', 'mentorNickname'])
+          && (
+            request.resource.data.status == resource.data.status
+            || (resource.data.status == 'active' && request.resource.data.status == 'ended')
+          )
+        )
+        || isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    match /mentorLogs/{logId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update: if signedIn() && (
+        (
+          (request.auth.uid == resource.data.menteeUid || request.auth.uid == resource.data.mentorUid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['menteeNickname', 'mentorNickname'])
+        )
+        || isAdmin()
+      );
+      allow delete: if false;
+    }
   }
 }

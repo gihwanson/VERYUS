@@ -1,7 +1,7 @@
 import React, { useState, useEffect, memo, useCallback, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Home, Bell, User, ChevronUp, Search, Grid3x3, ChevronDown, Menu, Settings, Calendar, Trophy, Music, Mic, BookOpen } from 'lucide-react';
+import { Home, Bell, User, ChevronUp, Search, Grid3x3, ChevronDown, Menu, Settings, Calendar, Trophy, Music, Mic, BookOpen, Users } from 'lucide-react';
 import MemberNicknameSearch from './MemberNicknameSearch';
 import { checkAdminAccess } from './AdminTypes';
 
@@ -46,6 +46,7 @@ const BOARD_ITEMS: BoardItem[] = [
   { name: '연습장', path: '/song-workspace', icon: BookOpen },
   { name: '버스킹', path: '/setlist', icon: Music },
   { name: '콘테스트', path: '/contests', icon: Mic },
+  { name: '멘토멘티', path: '/mentors', icon: Users },
 ];
 
 const getCurrentUser = (): User | null => {
@@ -214,7 +215,8 @@ const BottomNavigation: React.FC<BottomNavigationProps> = memo(({
                 location.pathname.includes('/song-workspace') ||
                 location.pathname.includes('/setlist') || 
                 location.pathname.includes('/contests') ||
-                location.pathname.includes('/practice-room-booking'),
+                location.pathname.includes('/practice-room-booking') ||
+                location.pathname.includes('/mentors'),
       hasSubmenu: true,
       hasDot: false
     },

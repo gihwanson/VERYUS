@@ -60,6 +60,8 @@ import {
   type MemberPassRateStats,
 } from '../utils/memberEvaluationPassRate';
 import MyPageContestGrades from './MyPageContestGrades';
+import MentorProfileBlock from './MentorProfileBlock';
+import { renameMentorNicknames } from '../utils/mentorMentorship';
 import MyPageApprovedSongs from './MyPageApprovedSongs';
 
 interface User {
@@ -587,6 +589,7 @@ const MyPageNotebook: React.FC = () => {
 
       if (oldNickname !== nextNickname) {
         await updateNicknameInAllDocuments(oldNickname, nextNickname);
+        await renameMentorNicknames(user.uid, nextNickname);
       }
 
       const updatedUser = { ...user, nickname: nextNickname, intro: editIntro };
@@ -1353,6 +1356,7 @@ const MyPageNotebook: React.FC = () => {
             )}
             {showsStrawberryBesideGrade(user) ? ' · 🍓' : ''}
           </div>
+          {user && <MentorProfileBlock uid={user.uid} variant="notebook" />}
           {isOwner && (
             <div
               className="mypage-profile-pass-rate"

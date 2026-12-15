@@ -28,6 +28,7 @@ import { NotificationService } from '../utils/notificationService';
 import { useUserProfile } from '../contexts/UserProfileContext';
 import { GRADE_NAMES, GRADE_ORDER, GRADE_SYSTEM } from './AdminTypes';
 import { userHasStrawberryGrade } from '../utils/strawberryGrade';
+import { renameMentorNicknames } from '../utils/mentorMentorship';
 import { 
   Edit, 
   Trash2, 
@@ -304,6 +305,7 @@ const Settings: React.FC = () => {
       if (oldNickname) {
         await updateNicknameInCollections(oldNickname, trimmed);
       }
+      await renameMentorNicknames(user.uid, trimmed);
 
       const updatedUser = { ...user, nickname: trimmed };
       localStorage.setItem('veryus_user', JSON.stringify(updatedUser));

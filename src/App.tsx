@@ -25,6 +25,7 @@ import { UserProfileProvider } from './contexts/UserProfileContext';
 import GlobalLoadingScreen from './components/GlobalLoadingScreen';
 import RouteLoadShell from './components/RouteLoadShell';
 import Snowfall from './components/Snowfall';
+import MentorRequestPopup from './components/MentorRequestPopup';
 import { subscribeSnowEnabled } from './utils/appEffects';
 import './App.css';
 import './styles/gradeFx.css';
@@ -166,6 +167,7 @@ const SongWorkspaceManage = lazy(() => import('./components/SongWorkspaceManage'
 const SetList = lazy(() => import('./components/SetList'));
 const AnonymousChatRoom = lazy(() => import('./components/AnonymousChatRoom'));
 const CustomerCenter = lazy(() => import('./components/CustomerCenter'));
+const MentorBoard = lazy(() => import('./components/MentorBoard'));
 const PartnerPostList = lazy(() => import('./components/PartnerPostList'));
 const PartnerPostWrite = lazy(() => import('./components/PartnerPostWrite'));
 const PartnerPostDetail = lazy(() => import('./components/PartnerPostDetail'));
@@ -978,6 +980,7 @@ function App() {
           <AudioPlayerProvider>
             <div className="App">
               {snowEnabled && <Snowfall />}
+              {user && <MentorRequestPopup uid={user.uid} />}
               <RouteTransition>
               <Suspense fallback={<RouteLoadShell />}>
                 <Routes>
@@ -1193,6 +1196,8 @@ function App() {
               <Route path="/feedback/edit/:id" element={<EvaluationPostEdit />} />
               
               {/* 명예의전당 라우트 */}
+              <Route path="/mentors" element={<ProtectedRoute><MentorBoard /></ProtectedRoute>} />
+              <Route path="/mentors/history" element={<ProtectedRoute><MentorBoard /></ProtectedRoute>} />
               <Route path="/hall-of-fame" element={<ProtectedRoute><HallOfFame /></ProtectedRoute>} />
               <Route path="/member-world-cup" element={<ProtectedRoute><MemberWorldCupPage /></ProtectedRoute>} />
               {/* 밸런스게시판 제거: 기존 링크 호환을 위해 명예의전당으로 리다이렉트 */}

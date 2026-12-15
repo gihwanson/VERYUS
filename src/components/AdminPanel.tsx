@@ -114,6 +114,7 @@ import { subscribeAdminVerification } from '../utils/adminSessionVerify';
 import type { VeryusUser } from '../utils/veryusUserStorage';
 import { NotificationService } from '../utils/notificationService';
 import { displayGradeEmoji, isCherryGrade, isStrawberryGrade, preservedStrawberryUpdate, showsStrawberryBesideGrade, userHasStrawberryGrade } from '../utils/strawberryGrade';
+import { renameMentorNicknames } from '../utils/mentorMentorship';
 import { collectApprovedSongsForNickname } from '../utils/approvedSongMemberCleanup';
 import { saveApprovedSongDeletionAudit } from '../utils/approvedSongDeletionAudit';
 import { markEmailRegistrationDeleted } from '../utils/emailRegistrationHistory';
@@ -436,30 +437,34 @@ const AdminPanel: React.FC = () => {
     return calculateStats(users);
   }, [users]);
 
-  // 닉네임 변경 시 관련 게시물 업데이트
-  const updateUserNicknameInPosts = async (oldNickname: string, newNickname: string) => {
-    try {
+  // 닉네임 변경 시 게시글·댓글의 writerNickname을 맞춘다.
+  // 작성자 uid로 찾고, uid가 없는 예전 글은 기존 닉네임으로 한 번 더 찾는다.
+  const updateUserNicknameInPosts = async (uid: string, oldNickname: string, newNickname: string) => {
+    const refs = new Map<string, DocumentReference>();
+    const collect = async (
+      collectionName: 'posts' | 'comments',
+      field: 'writerUid' | 'writerNickname',
+      value: string
+    ) => {
+      const trimmed = value.trim();
+      if (!trimmed) return;
+      const snapshot = await getDocs(query(collection(db, collectionName), where(field, '==', trimmed)));
+      snapshot.docs.forEach((item) => refs.set(item.ref.path, item.ref));
+    };
+
+    await collect('posts', 'writerUid', uid);
+    await collect('comments', 'writerUid', uid);
+    await collect('posts', 'writerNickname', oldNickname);
+    await collect('comments', 'writerNickname', oldNickname);
+
+    const list = [...refs.values()];
+    const CHUNK = 400;
+    for (let i = 0; i < list.length; i += CHUNK) {
       const batch = writeBatch(db);
-      const boards = ['freePosts', 'evaluationPosts', 'recordingPosts', 'partnerPosts'];
-      
-      for (const board of boards) {
-        const postsQuery = query(
-          collection(db, board),
-          where('author', '==', oldNickname)
-        );
-        const postsSnapshot = await getDocs(postsQuery);
-        
-        postsSnapshot.docs.forEach(doc => {
-          batch.update(doc.ref, { author: newNickname });
-        });
-      }
-      
+      list.slice(i, i + CHUNK).forEach((ref) => batch.update(ref, { writerNickname: newNickname }));
       await batch.commit();
-      console.log('게시물 닉네임 업데이트 완료');
-    } catch (error) {
-      console.error('게시물 닉네임 업데이트 실패:', error);
-      // 실패해도 계속 진행 (로깅만)
     }
+    return list.length;
   };
 
   const syncUserGradeInDocuments = async (targetUid: string, grade: string) => {
@@ -577,9 +582,21 @@ const AdminPanel: React.FC = () => {
 
       await updateDoc(userRef, userPatch);
       
-      // 닉네임 변경 시 관련 게시물 업데이트
+      let nicknameSyncNote = '';
       if (changes.nickname) {
-        await updateUserNicknameInPosts(user.nickname, editingUser.nickname);
+        try {
+          const renamed = await updateUserNicknameInPosts(user.uid, user.nickname, editingUser.nickname);
+          nicknameSyncNote = ` 게시글·댓글 ${renamed}건의 닉네임을 바꿨습니다.`;
+        } catch (error) {
+          console.error('게시물 닉네임 업데이트 실패:', error);
+          nicknameSyncNote = ' 회원 닉네임은 바뀌었지만 게시글 반영에 실패했습니다. 같은 닉네임으로 한 번 더 저장해 주세요.';
+        }
+        try {
+          await renameMentorNicknames(user.uid, editingUser.nickname);
+        } catch (error) {
+          console.error('멘토 기록 닉네임 업데이트 실패:', error);
+          nicknameSyncNote += ' 멘토 기록 반영에 실패했습니다.';
+        }
       }
       if (changes.grade) {
         await syncUserGradeInDocuments(user.uid, nextGrade);
@@ -604,7 +621,7 @@ const AdminPanel: React.FC = () => {
       await fetchUsers();
       setEditingUser(null);
       setEditingJoinDate('');
-      alert('사용자 정보가 성공적으로 업데이트되었습니다.');
+      alert(`사용자 정보가 성공적으로 업데이트되었습니다.${nicknameSyncNote}`);
     } catch (error) {
       console.error('사용자 업데이트 실패:', error);
       alert('사용자 정보 업데이트에 실패했습니다.');
