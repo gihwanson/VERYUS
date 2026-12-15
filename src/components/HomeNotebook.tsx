@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import MemberWorldCupBubble from './MemberWorldCupBubble';
 import ManittoBubble from './ManittoBubble';
 import ContestSongRequestBubble from './ContestSongRequestBubble';
+import MentorNewsBubble from './MentorNewsBubble';
 import GlobalLoadingScreen from './GlobalLoadingScreen';
 import LogoCherryRain from './LogoCherryRain';
 import { useUserProfile } from '../contexts/UserProfileContext';
@@ -169,6 +170,7 @@ const HomeNotebook: React.FC = () => {
           <div className="home-hero__extras">
             <p className="home-hero__extras-label">베리어스 소식</p>
             <div className="home-bubbles">
+              <MentorNewsBubble />
               <ContestSongRequestBubble user={user} />
               <ManittoBubble user={user} />
               <MemberWorldCupBubble user={user} />

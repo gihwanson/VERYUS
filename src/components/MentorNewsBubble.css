@@ -1,0 +1,94 @@
+.mentor-news-bubble {
+  position: relative;
+  display: flex;
+  width: 100%;
+  margin: 0;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  animation: mentor-news-float 6.4s ease-in-out infinite;
+  transition: transform 0.2s ease;
+}
+
+@keyframes mentor-news-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.mentor-news-bubble:hover {
+  transform: translateY(-2px) scale(1.01);
+}
+
+.mentor-news-bubble__content {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: linear-gradient(145deg, #fffdf8 0%, #f3e6d4 100%);
+  border: 2px solid #fff;
+  border-radius: 18px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 20px rgba(139, 90, 43, 0.16);
+}
+
+.mentor-news-bubble__label {
+  display: block;
+  color: #8b5a2b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.mentor-news-bubble__text {
+  display: block;
+  color: #2c2416;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.mentor-news-bubble__hint {
+  display: block;
+  margin-top: 5px;
+  color: #8b7355;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.mentor-news-bubble__tail {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-style: solid;
+  border-width: 0 7px 9px 7px;
+  border-color: transparent transparent #fffdf8 transparent;
+  filter: drop-shadow(0 -1px 2px rgba(0, 0, 0, 0.08));
+}
+
+html[data-ui-style='warm-paper'] .mentor-news-bubble__content {
+  background: linear-gradient(145deg, #fffdf8 0%, #f6efe4 100%);
+  border-color: #fffdf8;
+  box-shadow: 0 4px 14px rgba(139, 90, 43, 0.12);
+}
+
+html[data-ui-style='warm-paper'][data-app-theme='night'] .mentor-news-bubble__content {
+  background: linear-gradient(145deg, #3a3228 0%, #2a241c 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html[data-ui-style='warm-paper'][data-app-theme='night'] .mentor-news-bubble__text {
+  color: #f8f4ec;
+}
+
+html[data-ui-style='warm-paper'][data-app-theme='night'] .mentor-news-bubble__tail {
+  border-color: transparent transparent #3a3228 transparent;
+}
