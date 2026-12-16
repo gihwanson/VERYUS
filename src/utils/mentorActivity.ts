@@ -9,16 +9,9 @@ import {
 import { db } from '../firebase';
 
 export const MENTOR_ACTIVITIES = 'mentorActivities';
+export const NERAE_TEST_PAIR_ID = 'nerae-test';
 
-export const MENTOR_ACTIVITY_TYPES = ['발성', '호흡', '곡 연습', '화음', '녹음', '발음', '기타'] as const;
-
-export type MentorActivityType = (typeof MENTOR_ACTIVITY_TYPES)[number];
-
-export const MENTOR_ACTIVITY_MEMO_MAX = 80;
-
-export function isMentorActivityType(value: string): value is MentorActivityType {
-  return (MENTOR_ACTIVITY_TYPES as readonly string[]).includes(value);
-}
+export const MENTOR_ACTIVITY_MEMO_MAX = 2000;
 
 export function todayActivityDate() {
   const now = new Date();

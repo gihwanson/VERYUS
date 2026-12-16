@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { collection, doc, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { db } from '../firebase';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import {
   MENTOR_LOG_LABEL,
   cancelMyMentorRequest,
@@ -21,7 +21,14 @@ import {
   type MentorLogType,
   type MentorPairView,
 } from '../utils/mentorMentorship';
-import { MENTOR_ACTIVITIES, formatActivityDate } from '../utils/mentorActivity';
+import {
+  MENTOR_ACTIVITIES,
+  NERAE_TEST_PAIR_ID,
+  MENTOR_ACTIVITY_MEMO_MAX,
+  activityDateToMs,
+  formatActivityDate,
+  todayActivityDate,
+} from '../utils/mentorActivity';
 import { MentorGradeMark, MentorLiveGrade, type GradeCarrier } from './MentorGradeMark';
 import './MentorBoard.css';
 
@@ -50,7 +57,6 @@ interface ActivityFeedRow {
   authorUid: string;
   authorNickname: string;
   date: string;
-  type: string;
   memo: string;
   createdAtMs: number;
 }
@@ -88,10 +94,15 @@ const MentorBoard: React.FC = () => {
   const [activities, setActivities] = useState<ActivityFeedRow[]>([]);
   const [roster, setRoster] = useState<MentorPairView[]>([]);
   const [rosterReady, setRosterReady] = useState(false);
-  const [boardTab, setBoardTab] = useState<'home' | 'activity'>('home');
+  const [boardTab, setBoardTab] = useState<'home' | 'activity' | 'write'>('home');
   const [mentorFilter, setMentorFilter] = useState('');
   const [menteeFilter, setMenteeFilter] = useState('');
   const [selectedPairId, setSelectedPairId] = useState('');
+  const [writePairId, setWritePairId] = useState('');
+  const [writeForm, setWriteForm] = useState({ date: todayActivityDate(), memo: '' });
+  const [writeBusy, setWriteBusy] = useState(false);
+  const [writeError, setWriteError] = useState('');
+  const [writeMessage, setWriteMessage] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -136,7 +147,6 @@ const MentorBoard: React.FC = () => {
             authorUid: String(data.authorUid || ''),
             authorNickname: String(data.authorNickname || ''),
             date: String(data.date || ''),
-            type: String(data.type || ''),
             memo: String(data.memo || ''),
             createdAtMs: Number(data.createdAtMs || 0),
           };
@@ -234,6 +244,25 @@ const MentorBoard: React.FC = () => {
     .find((item) => item.status === 'rejected_by_nerae' && item.neraeRejectReason);
   const myMentor = pairs.find((item) => item.menteeUid === me?.uid && item.status === 'active');
   const myMentees = pairs.filter((item) => item.mentorUid === me?.uid && item.status === 'active');
+  const writablePairs = useMemo(() => {
+    if (!me) return [];
+    return pairs
+      .filter((pair) => pair.status === 'active' && (pair.mentorUid === me.uid || pair.menteeUid === me.uid))
+      .sort(
+        (a, b) =>
+          a.mentorNickname.localeCompare(b.mentorNickname, 'ko') || a.menteeNickname.localeCompare(b.menteeNickname, 'ko')
+      );
+  }, [pairs, me]);
+  const writePair = writablePairs.find((pair) => pair.id === writePairId) || null;
+  const neraePractice = isNerae && writablePairs.length === 0;
+
+  useEffect(() => {
+    if (writablePairs.length === 1) {
+      setWritePairId(writablePairs[0].id);
+      return;
+    }
+    if (writePairId && !writablePairs.some((pair) => pair.id === writePairId)) setWritePairId('');
+  }, [writablePairs, writePairId]);
 
   const run = async (work: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -256,6 +285,63 @@ const MentorBoard: React.FC = () => {
       await requestMentor({ uid: me.uid, nickname: me.nickname }, targetNickname);
       setNickname('');
     }, '멘토 요청을 보냈습니다.');
+  };
+
+  const saveActivity = async () => {
+    if (!me || (!writePair && !neraePractice)) return;
+    if (auth.currentUser?.uid !== me.uid) {
+      setWriteError('로그인 계정과 프로필이 다릅니다. 다시 로그인해 주세요.');
+      setWriteMessage('');
+      return;
+    }
+    const memo = writeForm.memo.trim();
+    const dateMs = activityDateToMs(writeForm.date);
+    if (!writeForm.date || !dateMs) {
+      setWriteError('날짜를 선택해 주세요.');
+      setWriteMessage('');
+      return;
+    }
+    if (writeForm.date > todayActivityDate()) {
+      setWriteError('오늘 이후 날짜는 적을 수 없습니다.');
+      setWriteMessage('');
+      return;
+    }
+    if (!memo) {
+      setWriteError('메모를 적어 주세요.');
+      setWriteMessage('');
+      return;
+    }
+    if (memo.length > MENTOR_ACTIVITY_MEMO_MAX) {
+      setWriteError(`메모는 ${MENTOR_ACTIVITY_MEMO_MAX}자까지 적을 수 있습니다.`);
+      setWriteMessage('');
+      return;
+    }
+    setWriteBusy(true);
+    setWriteError('');
+    setWriteMessage('');
+    try {
+      await addDoc(collection(db, MENTOR_ACTIVITIES), {
+        pairId: writePair ? writePair.id : NERAE_TEST_PAIR_ID,
+        mentorUid: writePair ? writePair.mentorUid : NERAE_TEST_PAIR_ID,
+        mentorNickname: writePair ? writePair.mentorNickname : '민주',
+        menteeUid: writePair ? writePair.menteeUid : NERAE_TEST_PAIR_ID,
+        menteeNickname: writePair ? writePair.menteeNickname : '해룡',
+        authorUid: me.uid,
+        authorNickname: me.nickname,
+        date: writeForm.date,
+        dateMs,
+        memo,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now(),
+      });
+      setWriteForm({ date: todayActivityDate(), memo: '' });
+      setWriteMessage(neraePractice ? '테스트 기록을 남겼습니다. 다른 멤버 목록에는 보이지 않습니다.' : '활동 기록을 남겼습니다.');
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: string }).code) : '';
+      setWriteError(code === 'permission-denied' ? '저장 권한이 없습니다.' : err instanceof Error ? err.message : '저장하지 못했습니다.');
+    } finally {
+      setWriteBusy(false);
+    }
   };
 
   const offer = (targetNickname: string) => {
@@ -300,7 +386,7 @@ const MentorBoard: React.FC = () => {
 
   const activityFeed = useMemo(() => {
     return activities
-      .filter((row) => row.pairId && row.pairId !== 'example')
+      .filter((row) => row.pairId && row.pairId !== 'example' && row.pairId !== NERAE_TEST_PAIR_ID)
       .filter((row) => !selectedPairId || row.pairId === selectedPairId)
       .filter((row) => !mentorQuery || row.mentorNickname.toLowerCase().includes(mentorQuery))
       .filter((row) => !menteeQuery || row.menteeNickname.toLowerCase().includes(menteeQuery))
@@ -355,11 +441,130 @@ const MentorBoard: React.FC = () => {
         <button type="button" role="tab" aria-selected={boardTab === 'activity'} className={boardTab === 'activity' ? 'is-on' : ''} onClick={() => setBoardTab('activity')}>
           활동 기록
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={boardTab === 'write'}
+          className={boardTab === 'write' ? 'mentor-tab-write is-on' : 'mentor-tab-write'}
+          onClick={() => setBoardTab('write')}
+        >
+          기록하기
+        </button>
       </div>
       {error && <p className="mentor-error">{error}</p>}
       {message && <p className="mentor-ok">{message}</p>}
 
-      {boardTab === 'activity' ? (
+      {boardTab === 'write' ? (
+        <section className="mentor-sheet">
+          <h2>활동 기록 쓰기</h2>
+          <p className="mentor-hint">
+            {neraePractice
+              ? '너래 테스트입니다. 멘토 민주, 멘티 해룡으로 적어 보고, 다른 멤버 목록에는 보이지 않습니다.'
+              : '날짜와 메모를 적으면 됩니다.'}
+          </p>
+          {writablePairs.length === 0 && !neraePractice ? (
+            <p className="mentor-empty">진행 중인 짝이 있어야 기록을 쓸 수 있습니다.</p>
+          ) : (
+            <>
+              {writablePairs.length > 1 && (
+                <div className="mentor-write-pairs">
+                  {writablePairs.map((pair) => (
+                    <button
+                      key={pair.id}
+                      type="button"
+                      className={writePairId === pair.id ? 'is-on' : ''}
+                      onClick={() => {
+                        setWritePairId(pair.id);
+                        setWriteError('');
+                        setWriteMessage('');
+                      }}
+                    >
+                      멘토 {pair.mentorNickname} · 멘티 {pair.menteeNickname}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(writePair || neraePractice) && (
+                <form
+                  className="mentor-activity-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void saveActivity();
+                  }}
+                >
+                  {(writablePairs.length === 1 || neraePractice) && (
+                    <p className="mentor-activity-pair">
+                      <span>멘토 {writePair ? writePair.mentorNickname : '민주'}</span>
+                      <span>멘티 {writePair ? writePair.menteeNickname : '해룡'}</span>
+                    </p>
+                  )}
+                  <label htmlFor="mentor-write-date">날짜</label>
+                  <input
+                    id="mentor-write-date"
+                    type="date"
+                    max={todayActivityDate()}
+                    value={writeForm.date}
+                    onChange={(event) => setWriteForm((prev) => ({ ...prev, date: event.target.value }))}
+                  />
+                  <label htmlFor="mentor-write-memo">메모</label>
+                  <textarea
+                    id="mentor-write-memo"
+                    value={writeForm.memo}
+                    maxLength={MENTOR_ACTIVITY_MEMO_MAX}
+                    rows={6}
+                    placeholder="무엇을 했는지 적어 주세요."
+                    onChange={(event) => setWriteForm((prev) => ({ ...prev, memo: event.target.value }))}
+                  />
+                  <p className="mentor-memo-count">{writeForm.memo.length} / {MENTOR_ACTIVITY_MEMO_MAX}</p>
+                  {writeError && <p className="mentor-error">{writeError}</p>}
+                  {writeMessage && <p className="mentor-ok">{writeMessage}</p>}
+                  <div className="mentor-activity-actions">
+                    <button className="mentor-btn" type="submit" disabled={writeBusy}>
+                      기록하기
+                    </button>
+                    {writePair && (
+                      <Link className="mentor-text-link" to={`/mentors/activity/${writePair.id}`}>
+                        이 짝 기록 보기
+                      </Link>
+                    )}
+                  </div>
+                </form>
+              )}
+              {neraePractice && (
+                <ul className="mentor-activity-list">
+                  {activities
+                    .filter((entry) => entry.pairId === NERAE_TEST_PAIR_ID)
+                    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAtMs - a.createdAtMs)
+                    .map((entry) => (
+                      <li key={entry.id} className="mentor-activity-item">
+                        <div className="mentor-activity-meta">
+                          <time>{formatActivityDate(entry.date)}</time>
+                          <span>너래</span>
+                        </div>
+                        <p>{entry.memo}</p>
+                        <button
+                          type="button"
+                          className="mentor-text-btn"
+                          disabled={writeBusy}
+                          onClick={() => {
+                            setWriteBusy(true);
+                            setWriteError('');
+                            void deleteDoc(doc(db, MENTOR_ACTIVITIES, entry.id))
+                              .then(() => setWriteMessage('테스트 기록을 지웠습니다.'))
+                              .catch(() => setWriteError('지우지 못했습니다.'))
+                              .finally(() => setWriteBusy(false));
+                          }}
+                        >
+                          삭제
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </>
+          )}
+        </section>
+      ) : boardTab === 'activity' ? (
         <>
         <section className="mentor-sheet">
           <h2>진행 중인 짝</h2>
@@ -441,7 +646,6 @@ const MentorBoard: React.FC = () => {
                   <Link className="mentor-activity-group-title" to={`/mentors/activity/${entry.pairId}`}>
                     멘토 {entry.mentorNickname} · 멘티 {entry.menteeNickname}
                   </Link>
-                  <strong>{entry.type}</strong>
                   <p>{entry.memo}</p>
                 </li>
               ))}

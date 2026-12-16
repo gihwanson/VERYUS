@@ -107,7 +107,7 @@
 
 .mentor-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 0.85fr;
   gap: 8px;
   margin-bottom: 14px;
 }
@@ -117,13 +117,57 @@
   background: transparent;
   color: inherit;
   border-radius: 4px;
-  padding: 12px 10px;
+  padding: 12px 8px;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .mentor-tabs button.is-on {
+  background: var(--paper-tag-bg, #f0e6d6);
+  border-color: var(--paper-accent, #8b5a2b);
+  color: var(--paper-accent, #8b5a2b);
+}
+
+.mentor-tabs button.mentor-tab-write,
+.mentor-tabs button.mentor-tab-write:hover,
+.mentor-tabs button.mentor-tab-write:focus,
+.mentor-tabs button.mentor-tab-write:focus-visible {
+  background: var(--paper-accent, #8b5a2b);
+  border-color: var(--paper-accent, #8b5a2b);
+  color: var(--paper-card, #fffdf8);
+  outline: none;
+}
+
+.mentor-tabs button.mentor-tab-write.is-on {
+  box-shadow: inset 0 0 0 2px rgba(255, 253, 248, 0.45);
+}
+
+.mentor-write-pairs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.mentor-write-pairs button,
+.mentor-write-pairs button:hover,
+.mentor-write-pairs button:focus,
+.mentor-write-pairs button:focus-visible {
+  text-align: left;
+  border: 1px solid var(--paper-border, #e8dcc8);
+  background: transparent;
+  color: inherit;
+  border-radius: 4px;
+  padding: 12px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  outline: none;
+}
+
+.mentor-write-pairs button.is-on,
+.mentor-write-pairs button.is-on:hover {
   background: var(--paper-tag-bg, #f0e6d6);
   border-color: var(--paper-accent, #8b5a2b);
   color: var(--paper-accent, #8b5a2b);
@@ -292,8 +336,32 @@
   font: inherit;
 }
 
-.mentor-board input:focus {
+.mentor-board input:focus,
+.mentor-board textarea:focus {
   outline: 1px solid var(--paper-accent, #8b5a2b);
+}
+
+.mentor-board textarea {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  background: var(--paper-bg, #f5f0e8);
+  color: inherit;
+  border-radius: 4px;
+  padding: 11px 12px;
+  font: inherit;
+  line-height: 1.6;
+  min-height: 160px;
+  resize: vertical;
+}
+
+.mentor-memo-count {
+  margin: 0;
+  text-align: right;
+  color: var(--paper-muted, #8b7355);
+  font-size: 0.78rem;
 }
 
 .mentor-btn {
@@ -654,7 +722,8 @@
 
 .mentor-activity-item p {
   margin: 4px 0 0;
-  line-height: 1.5;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 @media (max-width: 520px) {

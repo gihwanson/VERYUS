@@ -1242,11 +1242,10 @@ service cloud.firestore {
         return request.resource.data.date is string
           && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
           && request.resource.data.dateMs is number
-          && request.resource.data.dateMs <= request.time.toMillis() + duration.value(1, 'd')
-          && request.resource.data.type in ['발성', '호흡', '곡 연습', '화음', '녹음', '발음', '기타']
+          && timestamp.value(request.resource.data.dateMs) <= request.time + duration.value(1, 'd')
           && request.resource.data.memo is string
           && request.resource.data.memo.size() > 0
-          && request.resource.data.memo.size() <= 240;
+          && request.resource.data.memo.size() <= 8000;
       }
 
       allow read: if signedIn();
@@ -1254,26 +1253,44 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'pairId', 'mentorUid', 'mentorNickname', 'menteeUid', 'menteeNickname',
-          'authorUid', 'authorNickname', 'date', 'dateMs', 'type', 'memo', 'createdAt', 'createdAtMs'
+          'authorUid', 'authorNickname', 'date', 'dateMs', 'memo', 'createdAt', 'createdAtMs'
         ])
-        && request.resource.data.pairId is string
-        && exists(activityPairPath())
-        && get(activityPairPath()).data.status == 'active'
         && request.resource.data.authorUid == request.auth.uid
-        && (
-          request.auth.uid == get(activityPairPath()).data.mentorUid
-          || request.auth.uid == get(activityPairPath()).data.menteeUid
-        )
-        && request.resource.data.mentorUid == get(activityPairPath()).data.mentorUid
-        && request.resource.data.menteeUid == get(activityPairPath()).data.menteeUid
-        && request.resource.data.mentorNickname == get(activityPairPath()).data.mentorNickname
-        && request.resource.data.menteeNickname == get(activityPairPath()).data.menteeNickname
         && request.resource.data.authorNickname is string
         && request.resource.data.authorNickname.size() > 0
         && request.resource.data.authorNickname.size() <= 40
         && request.resource.data.createdAt is timestamp
         && request.resource.data.createdAtMs is number
-        && activityContentOk();
+        && activityContentOk()
+        && (
+          (
+            request.resource.data.pairId is string
+            && request.resource.data.pairId != 'nerae-test'
+            && exists(activityPairPath())
+            && get(activityPairPath()).data.status == 'active'
+            && (
+              request.auth.uid == get(activityPairPath()).data.mentorUid
+              || request.auth.uid == get(activityPairPath()).data.menteeUid
+            )
+            && request.resource.data.mentorUid == get(activityPairPath()).data.mentorUid
+            && request.resource.data.menteeUid == get(activityPairPath()).data.menteeUid
+            && request.resource.data.mentorNickname == get(activityPairPath()).data.mentorNickname
+            && request.resource.data.menteeNickname == get(activityPairPath()).data.menteeNickname
+          )
+          || (
+            isNerae()
+            && request.resource.data.pairId == 'nerae-test'
+            && request.resource.data.mentorUid == 'nerae-test'
+            && request.resource.data.menteeUid == 'nerae-test'
+            && request.resource.data.mentorNickname is string
+            && request.resource.data.mentorNickname.size() > 0
+            && request.resource.data.mentorNickname.size() <= 40
+            && request.resource.data.menteeNickname is string
+            && request.resource.data.menteeNickname.size() > 0
+            && request.resource.data.menteeNickname.size() <= 40
+            && request.resource.data.authorNickname == userDoc().nickname
+          )
+        );
 
       allow update: if signedIn() && (
         (
@@ -1287,7 +1304,7 @@ service cloud.firestore {
           && request.resource.data.menteeNickname == resource.data.menteeNickname
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.createdAtMs == resource.data.createdAtMs
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'dateMs', 'type', 'memo', 'updatedAtMs'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'dateMs', 'memo', 'updatedAtMs'])
           && request.resource.data.updatedAtMs is number
           && activityContentOk()
         )

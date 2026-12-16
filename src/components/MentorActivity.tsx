@@ -16,12 +16,9 @@ import { formatMentorDate, pairFromDoc, type MentorPairView } from '../utils/men
 import {
   MENTOR_ACTIVITIES,
   MENTOR_ACTIVITY_MEMO_MAX,
-  MENTOR_ACTIVITY_TYPES,
   activityDateToMs,
   formatActivityDate,
-  isMentorActivityType,
   todayActivityDate,
-  type MentorActivityType,
 } from '../utils/mentorActivity';
 import './MentorBoard.css';
 
@@ -30,14 +27,12 @@ interface ActivityEntry {
   authorUid: string;
   authorNickname: string;
   date: string;
-  type: string;
   memo: string;
   createdAtMs: number;
 }
 
 const emptyForm = () => ({
   date: todayActivityDate(),
-  type: '' as MentorActivityType | '',
   memo: '',
 });
 
@@ -61,8 +56,7 @@ function sampleExampleEntries(): ActivityEntry[] {
       authorUid: 'example-mentor',
       authorNickname: '민주',
       date,
-      type: '발성',
-      memo: '발성으로 워밍업',
+      memo: '발성으로 워밍업한 뒤 중저음을 길게 이어 보았다.',
       createdAtMs: 2,
     },
     {
@@ -70,8 +64,7 @@ function sampleExampleEntries(): ActivityEntry[] {
       authorUid: 'example-mentee',
       authorNickname: '해룡',
       date,
-      type: '곡 연습',
-      memo: '같이 부른 곡 한 절',
+      memo: '같이 부른 곡 한 절을 맞춰 보고, 박자가 흔들리는 부분을 다시 짚었다.',
       createdAtMs: 1,
     },
   ];
@@ -128,7 +121,6 @@ const MentorActivity: React.FC = () => {
             authorUid: String(data.authorUid || ''),
             authorNickname: String(data.authorNickname || ''),
             date: String(data.date || ''),
-            type: String(data.type || ''),
             memo: String(data.memo || ''),
             createdAtMs: Number(data.createdAtMs || 0),
           };
@@ -174,12 +166,8 @@ const MentorActivity: React.FC = () => {
       setError('오늘 이후 날짜는 적을 수 없습니다.');
       return;
     }
-    if (!isMentorActivityType(form.type)) {
-      setError('트레이닝 종류를 선택해 주세요.');
-      return;
-    }
     if (!memo) {
-      setError('무엇을 했는지 한 줄 적어 주세요.');
+      setError('메모를 적어 주세요.');
       return;
     }
     if (memo.length > MENTOR_ACTIVITY_MEMO_MAX) {
@@ -194,7 +182,6 @@ const MentorActivity: React.FC = () => {
         await updateDoc(doc(db, MENTOR_ACTIVITIES, editingId), {
           date: form.date,
           dateMs,
-          type: form.type,
           memo,
           updatedAtMs: Date.now(),
         });
@@ -210,7 +197,6 @@ const MentorActivity: React.FC = () => {
           authorNickname: me.nickname,
           date: form.date,
           dateMs,
-          type: form.type,
           memo,
           createdAt: serverTimestamp(),
           createdAtMs: Date.now(),
@@ -248,8 +234,7 @@ const MentorActivity: React.FC = () => {
     const dateMs = activityDateToMs(form.date);
     if (!form.date || !dateMs) return '날짜를 선택해 주세요.';
     if (form.date > todayActivityDate()) return '오늘 이후 날짜는 적을 수 없습니다.';
-    if (!isMentorActivityType(form.type)) return '트레이닝 종류를 선택해 주세요.';
-    if (!memo) return '무엇을 했는지 한 줄 적어 주세요.';
+    if (!memo) return '메모를 적어 주세요.';
     if (memo.length > MENTOR_ACTIVITY_MEMO_MAX) return `메모는 ${MENTOR_ACTIVITY_MEMO_MAX}자까지 적을 수 있습니다.`;
     return '';
   };
@@ -265,7 +250,7 @@ const MentorActivity: React.FC = () => {
     setExampleEntries((prev) => {
       if (editingId) {
         return prev.map((entry) =>
-          entry.id === editingId ? { ...entry, date: form.date, type: form.type, memo } : entry
+          entry.id === editingId ? { ...entry, date: form.date, memo } : entry
         );
       }
       return [
@@ -274,7 +259,6 @@ const MentorActivity: React.FC = () => {
           authorUid: 'example-mentor',
           authorNickname: '민주',
           date: form.date,
-          type: form.type,
           memo,
           createdAtMs: Date.now(),
         },
@@ -329,28 +313,16 @@ const MentorActivity: React.FC = () => {
                 value={form.date}
                 onChange={(event) => setForm((prev) => ({ ...prev, date: event.target.value }))}
               />
-              <p className="mentor-activity-label">트레이닝</p>
-              <div className="mentor-type-picks">
-                {MENTOR_ACTIVITY_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={`mentor-type-pick${form.type === type ? ' is-on' : ''}`}
-                    aria-pressed={form.type === type}
-                    onClick={() => setForm((prev) => ({ ...prev, type }))}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-              <label htmlFor="mentor-activity-memo">한 줄</label>
-              <input
+              <label htmlFor="mentor-activity-memo">메모</label>
+              <textarea
                 id="mentor-activity-memo"
                 value={form.memo}
                 maxLength={MENTOR_ACTIVITY_MEMO_MAX}
-                placeholder="무엇을 했는지 한 줄"
+                rows={6}
+                placeholder="무엇을 했는지 적어 주세요."
                 onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
               />
+              <p className="mentor-memo-count">{form.memo.length} / {MENTOR_ACTIVITY_MEMO_MAX}</p>
               {error && <p className="mentor-error">{error}</p>}
               {message && <p className="mentor-ok">{message}</p>}
               <div className="mentor-activity-actions">
@@ -373,7 +345,6 @@ const MentorActivity: React.FC = () => {
                       {sideOf(entry.authorUid)} {entry.authorNickname}
                     </span>
                   </div>
-                  <strong>{entry.type}</strong>
                   <p>{entry.memo}</p>
                   <div className="mentor-activity-actions">
                     <button
@@ -383,7 +354,6 @@ const MentorActivity: React.FC = () => {
                         setEditingId(entry.id);
                         setForm({
                           date: entry.date,
-                          type: isMentorActivityType(entry.type) ? entry.type : '',
                           memo: entry.memo,
                         });
                         setError('');
@@ -451,28 +421,16 @@ const MentorActivity: React.FC = () => {
                 value={form.date}
                 onChange={(event) => setForm((prev) => ({ ...prev, date: event.target.value }))}
               />
-              <p className="mentor-activity-label">트레이닝</p>
-              <div className="mentor-type-picks">
-                {MENTOR_ACTIVITY_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={`mentor-type-pick${form.type === type ? ' is-on' : ''}`}
-                    aria-pressed={form.type === type}
-                    onClick={() => setForm((prev) => ({ ...prev, type }))}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-              <label htmlFor="mentor-activity-memo">한 줄</label>
-              <input
+              <label htmlFor="mentor-activity-memo">메모</label>
+              <textarea
                 id="mentor-activity-memo"
                 value={form.memo}
                 maxLength={MENTOR_ACTIVITY_MEMO_MAX}
-                placeholder="무엇을 했는지 한 줄"
+                rows={6}
+                placeholder="무엇을 했는지 적어 주세요."
                 onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
               />
+              <p className="mentor-memo-count">{form.memo.length} / {MENTOR_ACTIVITY_MEMO_MAX}</p>
               {error && <p className="mentor-error">{error}</p>}
               {message && <p className="mentor-ok">{message}</p>}
               <div className="mentor-activity-actions">
@@ -506,7 +464,6 @@ const MentorActivity: React.FC = () => {
                       {sideOf(entry.authorUid)} {entry.authorNickname}
                     </span>
                   </div>
-                  <strong>{entry.type}</strong>
                   <p>{entry.memo}</p>
                   {me?.uid === entry.authorUid && (
                     <div className="mentor-activity-actions">
@@ -518,7 +475,6 @@ const MentorActivity: React.FC = () => {
                           setEditingId(entry.id);
                           setForm({
                             date: entry.date,
-                            type: isMentorActivityType(entry.type) ? entry.type : '',
                             memo: entry.memo,
                           });
                           setError('');
