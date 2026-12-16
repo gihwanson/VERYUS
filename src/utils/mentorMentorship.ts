@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -11,10 +12,15 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../firebase';
+import { renameMentorActivityNicknames } from './mentorActivity';
 
 export type MentorLogType =
   | 'request'
   | 'request_cancel'
+  | 'mentor_offer'
+  | 'offer_accept'
+  | 'offer_reject'
+  | 'offer_cancel'
   | 'accept'
   | 'accept_withdraw'
   | 'reject'
@@ -26,6 +32,10 @@ export type MentorLogType =
 export const MENTOR_LOG_LABEL: Record<MentorLogType, string> = {
   request: '멘토 요청',
   request_cancel: '요청 취소',
+  mentor_offer: '멘토지원',
+  offer_accept: '지원 수락',
+  offer_reject: '지원 거절',
+  offer_cancel: '지원 취소',
   accept: '수락',
   accept_withdraw: '수락 철회',
   reject: '거절',
@@ -118,9 +128,15 @@ async function endPairDoc(pairId: string, data: DocumentData) {
   await addLog('end', peopleOf(data));
 }
 
-async function closeOpenRequests(menteeUid: string, statuses: string[], logType: MentorLogType) {
+async function closeOpenRequests(
+  menteeUid: string,
+  statuses: string[],
+  logType: MentorLogType,
+  exceptId?: string
+) {
   const docs = await requestsForMentee(menteeUid);
   for (const item of docs) {
+    if (exceptId && item.id === exceptId) continue;
     if (!statuses.includes(String(item.data().status))) continue;
     await updateDoc(item.ref, { status: 'cancelled', resolvedAt: serverTimestamp() });
     await addLog(logType, peopleOf(item.data()));
@@ -135,6 +151,7 @@ export async function setMentorSeeking(uid: string, on: boolean) {
   await updateDoc(doc(db, 'users', uid), { mentorSeeking: on });
   if (!on) {
     await closeOpenRequests(uid, ['pending'], 'request_cancel');
+    await closeOpenRequests(uid, ['offered'], 'offer_cancel');
   }
 }
 
@@ -178,6 +195,69 @@ export async function requestMentor(mentee: MentorPerson, mentorNickname: string
     createdAtMs: Date.now(),
   });
   await addLog('request', people);
+}
+
+/** 멘토를 찾는 멤버에게, 내가 그 사람의 멘토가 되겠다고 지원한다. */
+export async function offerMentorship(mentor: MentorPerson, menteeNickname: string) {
+  const mentee = await findUserByNickname(menteeNickname);
+  if (!mentee) throw new Error('해당 닉네임의 회원을 찾지 못했습니다.');
+  await assertNotMutual(mentee.uid, mentor.uid);
+  const menteeSnap = await getDoc(doc(db, 'users', mentee.uid));
+  if (menteeSnap.data()?.mentorSeeking !== true) {
+    throw new Error('멘토를 찾는 중인 회원이 아닙니다.');
+  }
+  const active = await activePairDoc(mentee.uid);
+  if (active) throw new Error('이미 멘토가 있는 회원입니다.');
+  const mine = await getDocs(query(collection(db, REQUESTS), where('mentorUid', '==', mentor.uid)));
+  if (mine.docs.some((item) => item.data().menteeUid === mentee.uid && item.data().status === 'offered')) {
+    throw new Error('이미 멘토로 지원했습니다.');
+  }
+  const people = {
+    menteeUid: mentee.uid,
+    menteeNickname: mentee.nickname,
+    mentorUid: mentor.uid,
+    mentorNickname: mentor.nickname,
+  };
+  await addDoc(collection(db, REQUESTS), {
+    ...people,
+    status: 'offered',
+    createdAt: serverTimestamp(),
+    createdAtMs: Date.now(),
+  });
+  await addLog('mentor_offer', people);
+}
+
+export async function acceptMentorOffer(requestId: string, menteeUid: string) {
+  const existing = await requestsForMentee(menteeUid);
+  const item = existing.find((entry) => entry.id === requestId);
+  if (!item || item.data().status !== 'offered') throw new Error('수락할 멘토지원이 없습니다.');
+  if (existing.some((entry) => entry.data().status === 'accepted')) {
+    throw new Error('너래 승인 대기 중입니다. 대기를 취소한 뒤 수락할 수 있습니다.');
+  }
+  const data = item.data();
+  await assertNotMutual(menteeUid, String(data.mentorUid || ''));
+  const active = await activePairDoc(menteeUid);
+  if (active) throw new Error('이미 멘토가 있습니다.');
+  await updateDoc(item.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
+  await addLog('offer_accept', peopleOf(data));
+  await closeOpenRequests(menteeUid, ['offered'], 'offer_cancel', requestId);
+  await closeOpenRequests(menteeUid, ['pending'], 'request_cancel', requestId);
+}
+
+export async function rejectMentorOffer(requestId: string, menteeUid: string) {
+  const existing = await requestsForMentee(menteeUid);
+  const item = existing.find((entry) => entry.id === requestId);
+  if (!item || item.data().status !== 'offered') throw new Error('거절할 멘토지원이 없습니다.');
+  await updateDoc(item.ref, { status: 'rejected_by_mentee', resolvedAt: serverTimestamp() });
+  await addLog('offer_reject', peopleOf(item.data()));
+}
+
+export async function cancelMentorOffer(requestId: string, mentorUid: string) {
+  const snap = await getDocs(query(collection(db, REQUESTS), where('mentorUid', '==', mentorUid)));
+  const item = snap.docs.find((entry) => entry.id === requestId);
+  if (!item || item.data().status !== 'offered') throw new Error('취소할 멘토지원이 없습니다.');
+  await updateDoc(item.ref, { status: 'cancelled', resolvedAt: serverTimestamp() });
+  await addLog('offer_cancel', peopleOf(item.data()));
 }
 
 export async function cancelMyMentorRequest(menteeUid: string) {
@@ -238,6 +318,8 @@ export async function approveMentorRequest(requestId: string) {
   if (!item || item.data().status !== 'accepted') throw new Error('승인할 수락 건이 없습니다.');
   const people = peopleOf(item.data());
   await assertNotMutual(people.menteeUid, people.mentorUid);
+  await closeOpenRequests(people.menteeUid, ['pending', 'accepted'], 'request_cancel', requestId);
+  await closeOpenRequests(people.menteeUid, ['offered'], 'offer_cancel', requestId);
   await confirmPair(people, 'request');
   await updateDoc(item.ref, { status: 'approved', resolvedAt: serverTimestamp() });
   await addLog('nerae_approve', people);
@@ -272,6 +354,7 @@ export async function createPairByNerae(menteeNickname: string, mentorNickname: 
     throw new Error('이미 그 멘토와 연결되어 있습니다.');
   }
   await closeOpenRequests(mentee.uid, ['pending', 'accepted'], 'request_cancel');
+  await closeOpenRequests(mentee.uid, ['offered'], 'offer_cancel');
   await confirmPair(people, 'nerae_direct');
   await addLog('nerae_direct', people);
 }
@@ -320,6 +403,7 @@ export async function renameMentorNicknames(uid: string, nickname: string) {
     });
     await batch.commit();
   }
+  await renameMentorActivityNicknames(uid, next);
 }
 
 export function formatMentorDate(ms?: number) {

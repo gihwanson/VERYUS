@@ -9,6 +9,10 @@ import {
   approveMentorRequest,
   rejectMentorRequestByNerae,
   requestMentor,
+  offerMentorship,
+  acceptMentorOffer,
+  rejectMentorOffer,
+  cancelMentorOffer,
   setMentorOffering,
   setMentorSeeking,
   withdrawMentorAcceptance,
@@ -17,6 +21,7 @@ import {
   type MentorLogType,
   type MentorPairView,
 } from '../utils/mentorMentorship';
+import { MENTOR_ACTIVITIES, formatActivityDate } from '../utils/mentorActivity';
 import { MentorGradeMark, MentorLiveGrade, type GradeCarrier } from './MentorGradeMark';
 import './MentorBoard.css';
 
@@ -33,6 +38,21 @@ interface OpenRequest {
   menteeNickname: string;
   menteeUid: string;
   neraeRejectReason?: string;
+}
+
+interface ActivityFeedRow {
+  id: string;
+  pairId: string;
+  mentorUid: string;
+  mentorNickname: string;
+  menteeUid: string;
+  menteeNickname: string;
+  authorUid: string;
+  authorNickname: string;
+  date: string;
+  type: string;
+  memo: string;
+  createdAtMs: number;
 }
 
 interface LogRow {
@@ -61,9 +81,17 @@ const MentorBoard: React.FC = () => {
   const [nickname, setNickname] = useState('');
   const [myRequests, setMyRequests] = useState<OpenRequest[]>([]);
   const [incomingAccepted, setIncomingAccepted] = useState<OpenRequest[]>([]);
+  const [myOffers, setMyOffers] = useState<OpenRequest[]>([]);
   const [queue, setQueue] = useState<OpenRequest[]>([]);
   const [pairs, setPairs] = useState<MentorPairView[]>([]);
   const [logs, setLogs] = useState<LogRow[]>([]);
+  const [activities, setActivities] = useState<ActivityFeedRow[]>([]);
+  const [roster, setRoster] = useState<MentorPairView[]>([]);
+  const [rosterReady, setRosterReady] = useState(false);
+  const [boardTab, setBoardTab] = useState<'home' | 'activity'>('home');
+  const [mentorFilter, setMentorFilter] = useState('');
+  const [menteeFilter, setMenteeFilter] = useState('');
+  const [selectedPairId, setSelectedPairId] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,6 +121,39 @@ const MentorBoard: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (historyMode) return;
+    const unsubActivities = onSnapshot(collection(db, MENTOR_ACTIVITIES), (snap) => {
+      setActivities(
+        snap.docs.map((item) => {
+          const data = item.data();
+          return {
+            id: item.id,
+            pairId: String(data.pairId || ''),
+            mentorUid: String(data.mentorUid || ''),
+            mentorNickname: String(data.mentorNickname || ''),
+            menteeUid: String(data.menteeUid || ''),
+            menteeNickname: String(data.menteeNickname || ''),
+            authorUid: String(data.authorUid || ''),
+            authorNickname: String(data.authorNickname || ''),
+            date: String(data.date || ''),
+            type: String(data.type || ''),
+            memo: String(data.memo || ''),
+            createdAtMs: Number(data.createdAtMs || 0),
+          };
+        })
+      );
+    });
+    const unsubRoster = onSnapshot(collection(db, 'mentorPairs'), (snap) => {
+      setRoster(snap.docs.map((item) => pairFromDoc(item.id, item.data())));
+      setRosterReady(true);
+    });
+    return () => {
+      unsubActivities();
+      unsubRoster();
+    };
+  }, [historyMode]);
+
+  useEffect(() => {
     const unsubSeeking = onSnapshot(query(collection(db, 'users'), where('mentorSeeking', '==', true)), (snap) => {
       setSeeking(snap.docs.map((item) => memberFromUser(item.id, item.data())));
     });
@@ -111,11 +172,9 @@ const MentorBoard: React.FC = () => {
       setMyRequests(snap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<OpenRequest, 'id'>) })));
     });
     const unsubIn = onSnapshot(query(collection(db, 'mentorRequests'), where('mentorUid', '==', me.uid)), (snap) => {
-      setIncomingAccepted(
-        snap.docs
-          .filter((item) => item.data().status === 'accepted')
-          .map((item) => ({ id: item.id, ...(item.data() as Omit<OpenRequest, 'id'>) }))
-      );
+      const rows = snap.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<OpenRequest, 'id'>) }));
+      setIncomingAccepted(rows.filter((item) => item.status === 'accepted'));
+      setMyOffers(rows.filter((item) => item.status === 'offered'));
     });
     const unsubMenteePairs = onSnapshot(query(collection(db, 'mentorPairs'), where('menteeUid', '==', me.uid)), (snap) => {
       setPairs((prev) => {
@@ -169,6 +228,7 @@ const MentorBoard: React.FC = () => {
 
   const isNerae = me?.nickname === '너래';
   const openMine = myRequests.find((item) => item.status === 'pending' || item.status === 'accepted');
+  const incomingOffers = myRequests.filter((item) => item.status === 'offered');
   const latestRejection = [...myRequests]
     .reverse()
     .find((item) => item.status === 'rejected_by_nerae' && item.neraeRejectReason);
@@ -197,6 +257,55 @@ const MentorBoard: React.FC = () => {
       setNickname('');
     }, '멘토 요청을 보냈습니다.');
   };
+
+  const offer = (targetNickname: string) => {
+    if (!me) return;
+    void run(
+      () => offerMentorship({ uid: me.uid, nickname: me.nickname }, targetNickname),
+      '멘토로 지원했습니다. 상대가 수락하면 너래 승인을 기다립니다.'
+    );
+  };
+
+  const mentorQuery = mentorFilter.trim().toLowerCase();
+  const menteeQuery = menteeFilter.trim().toLowerCase();
+
+  const mentorGroups = useMemo(() => {
+    const map = new Map<string, { mentorUid: string; mentorNickname: string; mentees: MentorPairView[] }>();
+    roster
+      .filter((pair) => pair.status === 'active')
+      .filter((pair) => !mentorQuery || pair.mentorNickname.toLowerCase().includes(mentorQuery))
+      .filter((pair) => !menteeQuery || pair.menteeNickname.toLowerCase().includes(menteeQuery))
+      .forEach((pair) => {
+        const key = pair.mentorUid || pair.mentorNickname;
+        const group = map.get(key) || { mentorUid: pair.mentorUid, mentorNickname: pair.mentorNickname, mentees: [] };
+        group.mentorNickname = pair.mentorNickname || group.mentorNickname;
+        group.mentees.push(pair);
+        map.set(key, group);
+      });
+    return [...map.values()]
+      .map((group) => ({
+        ...group,
+        mentees: [...group.mentees].sort((a, b) => a.menteeNickname.localeCompare(b.menteeNickname, 'ko')),
+      }))
+      .sort((a, b) => a.mentorNickname.localeCompare(b.mentorNickname, 'ko'));
+  }, [roster, mentorQuery, menteeQuery]);
+
+  useEffect(() => {
+    if (!rosterReady || !selectedPairId) return;
+    const visible = mentorGroups.some((group) => group.mentees.some((pair) => pair.id === selectedPairId));
+    if (!visible) setSelectedPairId('');
+  }, [rosterReady, selectedPairId, mentorGroups]);
+
+  const selectedPair = roster.find((pair) => pair.id === selectedPairId) || null;
+
+  const activityFeed = useMemo(() => {
+    return activities
+      .filter((row) => row.pairId && row.pairId !== 'example')
+      .filter((row) => !selectedPairId || row.pairId === selectedPairId)
+      .filter((row) => !mentorQuery || row.mentorNickname.toLowerCase().includes(mentorQuery))
+      .filter((row) => !menteeQuery || row.menteeNickname.toLowerCase().includes(menteeQuery))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAtMs - a.createdAtMs);
+  }, [activities, selectedPairId, mentorQuery, menteeQuery]);
 
   const sortedSeeking = useMemo(() => [...seeking].sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko')), [seeking]);
   const sortedOffering = useMemo(() => [...offering].sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko')), [offering]);
@@ -232,11 +341,116 @@ const MentorBoard: React.FC = () => {
     <main className="mentor-board">
       <header className="mentor-board-head">
         <h1>멘토 · 멘티</h1>
-        <Link className="mentor-text-link" to="/mentors/history">기록 보기</Link>
+        <span className="mentor-head-links">
+          {isNerae && (
+            <Link className="mentor-text-link" to="/mentors/activity/example">활동 기록 예시</Link>
+          )}
+          <Link className="mentor-text-link" to="/mentors/history">기록 보기</Link>
+        </span>
       </header>
+      <div className="mentor-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={boardTab === 'home'} className={boardTab === 'home' ? 'is-on' : ''} onClick={() => setBoardTab('home')}>
+          멘토 · 멘티
+        </button>
+        <button type="button" role="tab" aria-selected={boardTab === 'activity'} className={boardTab === 'activity' ? 'is-on' : ''} onClick={() => setBoardTab('activity')}>
+          활동 기록
+        </button>
+      </div>
       {error && <p className="mentor-error">{error}</p>}
       {message && <p className="mentor-ok">{message}</p>}
 
+      {boardTab === 'activity' ? (
+        <>
+        <section className="mentor-sheet">
+          <h2>진행 중인 짝</h2>
+          <div className="mentor-activity-filters">
+            <input
+              value={mentorFilter}
+              onChange={(event) => setMentorFilter(event.target.value)}
+              placeholder="멘토 검색"
+              aria-label="멘토 검색"
+            />
+            <input
+              value={menteeFilter}
+              onChange={(event) => setMenteeFilter(event.target.value)}
+              placeholder="멘티 검색"
+              aria-label="멘티 검색"
+            />
+          </div>
+          {!rosterReady ? (
+            <p className="mentor-empty">짝 목록을 불러오는 중입니다.</p>
+          ) : mentorGroups.length === 0 ? (
+            <p className="mentor-empty">
+              {mentorQuery || menteeQuery ? '찾는 짝이 없습니다.' : '진행 중인 짝이 없습니다.'}
+            </p>
+          ) : (
+            <div className="mentor-pair-roster">
+              <div className="mentor-pair-head">
+                <span>멘토</span>
+                <span>멘티</span>
+              </div>
+              {mentorGroups.map((group) => (
+                <div key={group.mentorUid || group.mentorNickname} className="mentor-pair-row">
+                  <strong>{group.mentorNickname}</strong>
+                  <div className="mentor-pair-names">
+                    {group.mentees.map((pair) => (
+                      <button
+                        key={pair.id}
+                        type="button"
+                        aria-pressed={selectedPairId === pair.id}
+                        className={selectedPairId === pair.id ? 'is-on' : ''}
+                        onClick={() => setSelectedPairId((current) => (current === pair.id ? '' : pair.id))}
+                      >
+                        {pair.menteeNickname}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="mentor-sheet">
+          <div className="mentor-feed-head">
+            <h2>
+              {selectedPair
+                ? `${selectedPair.mentorNickname} · ${selectedPair.menteeNickname}`
+                : '활동 기록'}
+            </h2>
+            {selectedPair && (
+              <button type="button" className="mentor-text-btn" onClick={() => setSelectedPairId('')}>
+                전체 보기
+              </button>
+            )}
+          </div>
+          {activityFeed.length === 0 ? (
+            <p className="mentor-empty">
+              {selectedPairId || mentorQuery || menteeQuery ? '찾는 활동 기록이 없습니다.' : '아직 활동 기록이 없습니다.'}
+            </p>
+          ) : (
+            <ul className="mentor-activity-list">
+              {activityFeed.map((entry) => (
+                <li key={entry.id} className="mentor-activity-item">
+                  <div className="mentor-activity-meta">
+                    <time>{formatActivityDate(entry.date)}</time>
+                    <span>
+                      {entry.authorUid === entry.mentorUid ? '멘토' : entry.authorUid === entry.menteeUid ? '멘티' : ''}{' '}
+                      {entry.authorNickname}
+                    </span>
+                  </div>
+                  <Link className="mentor-activity-group-title" to={`/mentors/activity/${entry.pairId}`}>
+                    멘토 {entry.mentorNickname} · 멘티 {entry.menteeNickname}
+                  </Link>
+                  <strong>{entry.type}</strong>
+                  <p>{entry.memo}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        </>
+      ) : (
+      <>
       <section className="mentor-sheet">
         <div className="mentor-relation">
           <div>
@@ -252,9 +466,12 @@ const MentorBoard: React.FC = () => {
               )}
             </strong>
             {myMentor && (
-              <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => void run(() => endMentorPair(myMentor.id), '멘토 관계를 끊었습니다.')}>
-                관계 끊기
-              </button>
+              <span className="mentor-person-actions">
+                <Link className="mentor-text-link" to={`/mentors/activity/${myMentor.id}`}>활동 기록</Link>
+                <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => void run(() => endMentorPair(myMentor.id), '멘토 관계를 끊었습니다.')}>
+                  관계 끊기
+                </button>
+              </span>
             )}
           </div>
           <div>
@@ -269,9 +486,12 @@ const MentorBoard: React.FC = () => {
                       {item.menteeNickname}
                       <MentorLiveGrade uid={item.menteeUid} />
                     </strong>
-                    <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => void run(() => endMentorPair(item.id), '멘티 관계를 끊었습니다.')}>
-                      끊기
-                    </button>
+                    <span className="mentor-person-actions">
+                      <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동 기록</Link>
+                      <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => void run(() => endMentorPair(item.id), '멘티 관계를 끊었습니다.')}>
+                        끊기
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -333,6 +553,67 @@ const MentorBoard: React.FC = () => {
         </form>
       </section>
 
+      {incomingOffers.length > 0 && (
+        <section className="mentor-sheet">
+          <h2>받은 멘토지원</h2>
+          <p className="mentor-hint">수락하면 너래 승인을 기다립니다. 다른 지원은 함께 마감됩니다.</p>
+          {incomingOffers.map((item) => (
+            <div key={item.id} className="mentor-status">
+              <p>
+                <strong>
+                  {item.mentorNickname}
+                  <MentorLiveGrade uid={item.mentorUid} />
+                </strong>
+                <span>멘토가 되겠다고 지원했습니다</span>
+              </p>
+              <span className="mentor-person-actions">
+                <button
+                  type="button"
+                  className="mentor-btn"
+                  disabled={busy}
+                  onClick={() => me && void run(() => acceptMentorOffer(item.id, me.uid), '지원을 수락했습니다. 너래 승인을 기다립니다.')}
+                >
+                  수락
+                </button>
+                <button
+                  type="button"
+                  className="mentor-text-btn"
+                  disabled={busy}
+                  onClick={() => me && void run(() => rejectMentorOffer(item.id, me.uid), '지원을 거절했습니다.')}
+                >
+                  거절
+                </button>
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {myOffers.length > 0 && (
+        <section className="mentor-sheet">
+          <h2>내 멘토지원</h2>
+          {myOffers.map((item) => (
+            <div key={item.id} className="mentor-status">
+              <p>
+                <strong>
+                  {item.menteeNickname}
+                  <MentorLiveGrade uid={item.menteeUid} />
+                </strong>
+                <span>상대 수락 대기</span>
+              </p>
+              <button
+                type="button"
+                className="mentor-text-btn"
+                disabled={busy}
+                onClick={() => me && void run(() => cancelMentorOffer(item.id, me.uid), '멘토지원을 취소했습니다.')}
+              >
+                지원 취소
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {incomingAccepted.length > 0 && (
         <section className="mentor-sheet">
           <h2>수락해 둔 요청</h2>
@@ -367,9 +648,23 @@ const MentorBoard: React.FC = () => {
                 </Link>
                 <span className="mentor-person-actions">
                   {person.uid !== me?.uid && (
-                    <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => ask(person.nickname)}>
-                      요청
-                    </button>
+                    myOffers.some((item) => item.menteeUid === person.uid) ? (
+                      <button
+                        type="button"
+                        className="mentor-text-btn"
+                        disabled={busy}
+                        onClick={() => {
+                          const offerRow = myOffers.find((item) => item.menteeUid === person.uid);
+                          if (offerRow && me) void run(() => cancelMentorOffer(offerRow.id, me.uid), '멘토지원을 취소했습니다.');
+                        }}
+                      >
+                        지원 취소
+                      </button>
+                    ) : (
+                      <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => offer(person.nickname)}>
+                        멘토지원
+                      </button>
+                    )
                   )}
                   {(isNerae || person.uid === me?.uid) && (
                     <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => void run(() => setMentorSeeking(person.uid, false), '목록에서 내렸습니다.')}>
@@ -470,6 +765,8 @@ const MentorBoard: React.FC = () => {
             </div>
           </form>
         </section>
+      )}
+      </>
       )}
     </main>
   );

@@ -56,10 +56,13 @@ const MentorProfileBlock: React.FC<MentorProfileBlockProps> = ({ uid, variant })
         <span>멘토</span>
         <strong>
           {currentMentor ? (
-            <Link to={`/mypage/${currentMentor.mentorUid}`}>
-              {currentMentor.mentorNickname}
-              <MentorLiveGrade uid={currentMentor.mentorUid} />
-            </Link>
+            <>
+              <Link to={`/mypage/${currentMentor.mentorUid}`}>
+                {currentMentor.mentorNickname}
+                <MentorLiveGrade uid={currentMentor.mentorUid} />
+              </Link>
+              <Link className="mentor-text-link" to={`/mentors/activity/${currentMentor.id}`}>활동</Link>
+            </>
           ) : (
             '없음'
           )}
@@ -71,10 +74,13 @@ const MentorProfileBlock: React.FC<MentorProfileBlockProps> = ({ uid, variant })
           {currentMentees.length === 0
             ? '없음'
             : currentMentees.map((item) => (
-                <Link key={item.id} to={`/mypage/${item.menteeUid}`}>
-                  {item.menteeNickname}
-                  <MentorLiveGrade uid={item.menteeUid} />
-                </Link>
+                <span key={item.id} className="mentor-profile-person">
+                  <Link to={`/mypage/${item.menteeUid}`}>
+                    {item.menteeNickname}
+                    <MentorLiveGrade uid={item.menteeUid} />
+                  </Link>
+                  <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>
+                </span>
               ))}
         </strong>
       </div>
@@ -87,6 +93,7 @@ const MentorProfileBlock: React.FC<MentorProfileBlockProps> = ({ uid, variant })
                 {item.menteeUid === uid ? item.mentorNickname : item.menteeNickname}
                 <MentorLiveGrade uid={item.menteeUid === uid ? item.mentorUid : item.menteeUid} />
               </Link>{' '}
+              <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>{' '}
               {period(item)}
             </li>
           ))}

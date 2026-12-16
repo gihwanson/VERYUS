@@ -12,6 +12,7 @@ import { readVeryusUserFromStorage } from '../utils/veryusUserStorage';
 import GlobalLoadingScreen from './GlobalLoadingScreen';
 import PullToRefresh from './PullToRefresh';
 import { approvedSongCountsByNicknameFromDocs } from '../utils/approvedSongMilestone';
+import { countApprovedSongsByMemberYear, countPostsByMemberYear } from '../utils/hallYearlyStats';
 
 type RankEntry = {
   uid: string;
@@ -40,6 +41,8 @@ type HallCachePayload = {
   activePeriodRanking: RankEntry[];
   activityRanking: RankEntry[];
   memberVoteRanking?: RankEntry[];
+  yearlyPostRankings?: Record<string, RankEntry[]>;
+  yearlyApprovedRankings?: Record<string, RankEntry[]>;
 };
 
 const MEDALS = ['1', '2', '3'];
@@ -56,7 +59,9 @@ type HallSectionKey =
   | 'visit'
   | 'activePeriod'
   | 'memberVote'
-  | 'passRate';
+  | 'passRate'
+  | 'yearlyPost'
+  | 'yearlyApproved';
 
 const initialVisibleCounts = (): Record<HallSectionKey, number> => ({
   activity: RANKING_INITIAL_VISIBLE,
@@ -67,6 +72,8 @@ const initialVisibleCounts = (): Record<HallSectionKey, number> => ({
   activePeriod: RANKING_INITIAL_VISIBLE,
   memberVote: RANKING_INITIAL_VISIBLE,
   passRate: RANKING_INITIAL_VISIBLE,
+  yearlyPost: RANKING_INITIAL_VISIBLE,
+  yearlyApproved: RANKING_INITIAL_VISIBLE,
 });
 const DEFAULT_SCORE_WEIGHTS: ScoreWeights = {
   post: 10,
@@ -79,9 +86,15 @@ function isHallLeaderViewer(): boolean {
   return Boolean(user && (user.role === '리더' || user.nickname === '너래'));
 }
 
+function isHallYearlyStatsViewer(): boolean {
+  const user = readVeryusUserFromStorage();
+  return Boolean(user && (user.nickname === '너래' || user.role === '운영진'));
+}
+
 const HallOfFame: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [isLeaderViewer, setIsLeaderViewer] = useState(() => isHallLeaderViewer());
+  const [canViewYearlyStats, setCanViewYearlyStats] = useState(() => isHallYearlyStatsViewer());
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [scoreWeights, setScoreWeights] = useState<ScoreWeights>(DEFAULT_SCORE_WEIGHTS);
   const [approvedSongRanking, setApprovedSongRanking] = useState<RankEntry[]>([]);
@@ -92,6 +105,9 @@ const HallOfFame: React.FC = () => {
   const [activityRanking, setActivityRanking] = useState<RankEntry[]>([]);
   const [passRateRanking, setPassRateRanking] = useState<RankEntry[]>([]);
   const [memberVoteRanking, setMemberVoteRanking] = useState<RankEntry[]>([]);
+  const [yearlyPostRankings, setYearlyPostRankings] = useState<Record<string, RankEntry[]>>({});
+  const [yearlyApprovedRankings, setYearlyApprovedRankings] = useState<Record<string, RankEntry[]>>({});
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [visibleCountBySection, setVisibleCountBySection] = useState<Record<HallSectionKey, number>>(initialVisibleCounts);
 
   const toSortedEntries = (counter: Map<string, number>, userMap: UserMap, topLimit = 20): RankEntry[] => {
@@ -131,6 +147,13 @@ const HallOfFame: React.FC = () => {
       setActivePeriodRanking(parsed.activePeriodRanking || []);
       setActivityRanking(parsed.activityRanking || []);
       setMemberVoteRanking(parsed.memberVoteRanking || []);
+      if (isHallYearlyStatsViewer()) {
+        setYearlyPostRankings(parsed.yearlyPostRankings || {});
+        setYearlyApprovedRankings(parsed.yearlyApprovedRankings || {});
+      } else {
+        setYearlyPostRankings({});
+        setYearlyApprovedRankings({});
+      }
       setPassRateRanking([]);
       setVisibleCountBySection(initialVisibleCounts());
       return true;
@@ -309,6 +332,18 @@ const HallOfFame: React.FC = () => {
         console.groupEnd();
       }
 
+      const toYearRankings = (source: Map<number, Map<string, number>>): Record<string, RankEntry[]> => {
+        const out: Record<string, RankEntry[]> = {};
+        source.forEach((counter, year) => {
+          out[String(year)] = toSortedEntries(filterCounterByExistingUser(counter), userMap, 0);
+        });
+        return out;
+      };
+      const nextYearlyPostRankings = toYearRankings(countPostsByMemberYear(postsSnap.docs, nicknameToUid));
+      const nextYearlyApprovedRankings = toYearRankings(
+        countApprovedSongsByMemberYear(approvedSongsSnap.docs, nicknameToUid)
+      );
+
       const nextPostRanking = toSortedEntries(filteredPostCounter, userMap, 0);
       const nextCommentRanking = toSortedEntries(filteredCommentCounter, userMap, 0);
       const nextVisitRanking = toSortedEntries(filteredVisitCounter, userMap, 0);
@@ -332,7 +367,11 @@ const HallOfFame: React.FC = () => {
       const nextUpdatedAt = new Date().toLocaleString('ko-KR');
 
       const leaderViewer = isHallLeaderViewer();
+      const yearlyViewer = isHallYearlyStatsViewer();
       setIsLeaderViewer(leaderViewer);
+      setCanViewYearlyStats(yearlyViewer);
+      const visibleYearlyPostRankings = yearlyViewer ? nextYearlyPostRankings : {};
+      const visibleYearlyApprovedRankings = yearlyViewer ? nextYearlyApprovedRankings : {};
 
       let nextPassRateRanking: RankEntry[] = [];
       if (leaderViewer) {
@@ -382,6 +421,8 @@ const HallOfFame: React.FC = () => {
       setApprovedSongRanking(nextApprovedSongRanking);
       setActivityRanking(nextActivityRanking);
       setMemberVoteRanking(nextMemberVoteRanking);
+      setYearlyPostRankings(visibleYearlyPostRankings);
+      setYearlyApprovedRankings(visibleYearlyApprovedRankings);
       setPassRateRanking(nextPassRateRanking);
       setUpdatedAt(nextUpdatedAt);
       setVisibleCountBySection(initialVisibleCounts());
@@ -396,6 +437,12 @@ const HallOfFame: React.FC = () => {
         activePeriodRanking: nextActivePeriodRanking,
         activityRanking: nextActivityRanking,
         memberVoteRanking: nextMemberVoteRanking,
+        ...(yearlyViewer
+          ? {
+              yearlyPostRankings: visibleYearlyPostRankings,
+              yearlyApprovedRankings: visibleYearlyApprovedRankings,
+            }
+          : {}),
       });
     } catch (error) {
       console.error('명예의전당 로딩 실패:', error);
@@ -407,6 +454,7 @@ const HallOfFame: React.FC = () => {
 
   useEffect(() => {
     setIsLeaderViewer(isHallLeaderViewer());
+    setCanViewYearlyStats(isHallYearlyStatsViewer());
     const hasCache = hydrateFromHallCache();
     setLoading(!hasCache);
     void loadRanking(!hasCache);
@@ -422,7 +470,9 @@ const HallOfFame: React.FC = () => {
       ranking: RankEntry[];
       unit: string;
       metricLabel: string;
+      emptyMessage?: string;
     };
+    const yearKey = String(selectedYear);
     const base: HallSection[] = [
       {
         key: 'activity',
@@ -482,6 +532,29 @@ const HallOfFame: React.FC = () => {
       },
     ];
 
+    if (canViewYearlyStats) {
+      base.unshift(
+        {
+          key: 'yearlyPost',
+          title: `${selectedYear}년 게시글 최다`,
+          subtitle: '모든 게시판 작성 수. 평가게시판은 작성자와 함께 부른 멤버를 글마다 1개씩 집계',
+          ranking: yearlyPostRankings[yearKey] || [],
+          unit: '개',
+          metricLabel: '작성 수',
+          emptyMessage: `${selectedYear}년 집계가 없습니다.`,
+        },
+        {
+          key: 'yearlyApproved',
+          title: `${selectedYear}년 합격곡 최다`,
+          subtitle: '그해 등록된 합격곡. 같은 곡 제목은 멤버당 1곡',
+          ranking: yearlyApprovedRankings[yearKey] || [],
+          unit: '곡',
+          metricLabel: '합격곡',
+          emptyMessage: `${selectedYear}년 집계가 없습니다.`,
+        }
+      );
+    }
+
     if (isLeaderViewer) {
       base.push({
         key: 'passRate',
@@ -505,7 +578,24 @@ const HallOfFame: React.FC = () => {
     passRateRanking,
     scoreWeights,
     isLeaderViewer,
+    canViewYearlyStats,
+    selectedYear,
+    yearlyPostRankings,
+    yearlyApprovedRankings,
   ]);
+
+  const yearOptions = useMemo(() => {
+    const years = new Set<number>([new Date().getFullYear()]);
+    Object.keys(yearlyPostRankings).forEach((year) => {
+      const value = Number(year);
+      if (Number.isFinite(value)) years.add(value);
+    });
+    Object.keys(yearlyApprovedRankings).forEach((year) => {
+      const value = Number(year);
+      if (Number.isFinite(value)) years.add(value);
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }, [yearlyPostRankings, yearlyApprovedRankings]);
 
   if (loading) {
     return <GlobalLoadingScreen message="명예의전당을 불러오는 중..." />;
@@ -520,7 +610,23 @@ const HallOfFame: React.FC = () => {
           <p>VERYUS 활동 랭킹을 한눈에 확인하세요</p>
           <div className="hall-header-actions">
             <span>최근 갱신: {updatedAt || '-'}</span>
-            <button type="button" onClick={() => void loadRanking()}>새로고침</button>
+            <div className="hall-header-actions-right">
+              {canViewYearlyStats && (
+                <label className="hall-year-label">
+                  연도
+                  <select
+                    className="hall-year-select"
+                    value={selectedYear}
+                    onChange={(event) => setSelectedYear(Number(event.target.value))}
+                  >
+                    {yearOptions.map((year) => (
+                      <option key={year} value={year}>{year}년</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button type="button" onClick={() => void loadRanking()}>새로고침</button>
+            </div>
           </div>
           <div className="hall-score-guide">
             <span>
@@ -555,7 +661,7 @@ const HallOfFame: React.FC = () => {
                     <tbody>
                       {visibleRows.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="hall-empty">데이터가 아직 없습니다.</td>
+                          <td colSpan={3} className="hall-empty">{section.emptyMessage || '데이터가 아직 없습니다.'}</td>
                         </tr>
                       ) : (
                         visibleRows.map((entry, idx) => (

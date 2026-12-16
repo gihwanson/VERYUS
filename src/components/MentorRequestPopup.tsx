@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
-import { acceptMentorRequest, rejectMentorRequest } from '../utils/mentorMentorship';
+import { acceptMentorOffer, acceptMentorRequest, rejectMentorOffer, rejectMentorRequest } from '../utils/mentorMentorship';
 import './MentorBoard.css';
 
 interface IncomingRequest {
   id: string;
   menteeNickname: string;
+}
+
+interface IncomingOffer {
+  id: string;
+  mentorNickname: string;
 }
 
 interface RejectionNotice {
@@ -34,6 +39,7 @@ function remember(id: string) {
 
 const MentorRequestPopup: React.FC<{ uid: string }> = ({ uid }) => {
   const [incoming, setIncoming] = useState<IncomingRequest[]>([]);
+  const [offers, setOffers] = useState<IncomingOffer[]>([]);
   const [rejection, setRejection] = useState<RejectionNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -44,6 +50,17 @@ const MentorRequestPopup: React.FC<{ uid: string }> = ({ uid }) => {
         snap.docs
           .filter((item) => item.data().status === 'pending')
           .map((item) => ({ id: item.id, menteeNickname: String(item.data().menteeNickname || '') }))
+      );
+    });
+    return () => unsub();
+  }, [uid]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(query(collection(db, 'mentorRequests'), where('menteeUid', '==', uid)), (snap) => {
+      setOffers(
+        snap.docs
+          .filter((item) => item.data().status === 'offered')
+          .map((item) => ({ id: item.id, mentorNickname: String(item.data().mentorNickname || '') }))
       );
     });
     return () => unsub();
@@ -78,6 +95,7 @@ const MentorRequestPopup: React.FC<{ uid: string }> = ({ uid }) => {
   }, [uid]);
 
   const current = incoming[0];
+  const offer = offers[0];
 
   const respond = async (accept: boolean) => {
     if (!current) return;
@@ -93,7 +111,21 @@ const MentorRequestPopup: React.FC<{ uid: string }> = ({ uid }) => {
     }
   };
 
-  if (!current && !rejection) return null;
+  const respondOffer = async (accept: boolean) => {
+    if (!offer) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (accept) await acceptMentorOffer(offer.id, uid);
+      else await rejectMentorOffer(offer.id, uid);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '처리하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!current && !offer && !rejection) return null;
 
   return (
     <div className="mentor-popup-backdrop">
@@ -110,6 +142,22 @@ const MentorRequestPopup: React.FC<{ uid: string }> = ({ uid }) => {
                 수락
               </button>
               <button type="button" className="mentor-text-btn" onClick={() => void respond(false)} disabled={busy}>
+                거절
+              </button>
+            </div>
+          </>
+        ) : offer ? (
+          <>
+            <p className="mentor-kicker">멘토지원</p>
+            <h2>{offer.mentorNickname}</h2>
+            <p>이 멤버가 멘토가 되겠다고 지원했습니다. 수락하면 너래 승인을 기다립니다.</p>
+            {offers.length > 1 && <p className="mentor-hint">이어서 볼 지원 {offers.length - 1}건</p>}
+            {error && <p className="mentor-error">{error}</p>}
+            <div className="mentor-popup-actions">
+              <button type="button" className="mentor-btn" onClick={() => void respondOffer(true)} disabled={busy}>
+                수락
+              </button>
+              <button type="button" className="mentor-text-btn" onClick={() => void respondOffer(false)} disabled={busy}>
                 거절
               </button>
             </div>

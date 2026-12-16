@@ -168,6 +168,7 @@ const SetList = lazy(() => import('./components/SetList'));
 const AnonymousChatRoom = lazy(() => import('./components/AnonymousChatRoom'));
 const CustomerCenter = lazy(() => import('./components/CustomerCenter'));
 const MentorBoard = lazy(() => import('./components/MentorBoard'));
+const MentorActivity = lazy(() => import('./components/MentorActivity'));
 const PartnerPostList = lazy(() => import('./components/PartnerPostList'));
 const PartnerPostWrite = lazy(() => import('./components/PartnerPostWrite'));
 const PartnerPostDetail = lazy(() => import('./components/PartnerPostDetail'));
@@ -1198,6 +1199,7 @@ function App() {
               {/* 명예의전당 라우트 */}
               <Route path="/mentors" element={<ProtectedRoute><MentorBoard /></ProtectedRoute>} />
               <Route path="/mentors/history" element={<ProtectedRoute><MentorBoard /></ProtectedRoute>} />
+              <Route path="/mentors/activity/:pairId" element={<ProtectedRoute><MentorActivity /></ProtectedRoute>} />
               <Route path="/hall-of-fame" element={<ProtectedRoute><HallOfFame /></ProtectedRoute>} />
               <Route path="/member-world-cup" element={<ProtectedRoute><MemberWorldCupPage /></ProtectedRoute>} />
               {/* 밸런스게시판 제거: 기존 링크 호환을 위해 명예의전당으로 리다이렉트 */}

@@ -1337,7 +1337,7 @@ const AdminPanel: React.FC = () => {
       setStrawberryGrantNotice(
         failed
           ? `딸기 등급 부여: 성공 ${success}명, 실패 ${failed}명.${reason}`
-          : `딸기 등급 ${success}명에게 부여했습니다. 활동 등급은 그대로이고, 닉네임 옆 🍓 표시가 자격입니다.`
+          : `딸기 등급 ${success}명에게 부여했습니다. 활동 등급은 그대로입니다. 평가등급이 없는 닉네임에만 🍓가 보입니다.`
       );
     } finally {
       setBulkActionLoading(false);
@@ -3007,7 +3007,7 @@ const AdminPanel: React.FC = () => {
             </div>
             <div className="modal-body">
               <p className="form-hint">
-                체리는 딸기로 졸업하므로 등급이 🍓로 바뀝니다. 사과, 멜론, 수박, 지구, 토성, 태양, 은하, 초승달, 별처럼 체리가 아닌 등급은 그대로 두고 🍓만 붙입니다. 이미 딸기가 있는 회원은 건너뜁니다.
+                체리는 딸기로 졸업하므로 등급이 🍓로 바뀝니다. 사과, 멜론, 수박, 지구, 토성, 태양, 은하가 있으면 자격만 저장하고 닉네임 옆 🍓는 보이지 않습니다. 초승달·별처럼 평가등급이 없으면 🍓를 붙입니다. 이미 딸기가 있는 회원은 건너뜁니다.
               </p>
               <div className="form-group strawberry-scope-options">
                 <label>

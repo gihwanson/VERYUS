@@ -1124,23 +1124,49 @@ service cloud.firestore {
         || request.auth.uid == resource.data.menteeUid
         || request.auth.uid == resource.data.mentorUid
       );
-      allow create: if signedIn()
-        && request.resource.data.menteeUid == request.auth.uid
-        && request.resource.data.mentorUid is string
-        && request.resource.data.mentorUid.size() > 0
-        && request.resource.data.mentorUid != request.auth.uid
-        && request.resource.data.status == 'pending';
+      allow create: if signedIn() && (
+        (
+          request.resource.data.menteeUid == request.auth.uid
+          && request.resource.data.mentorUid is string
+          && request.resource.data.mentorUid.size() > 0
+          && request.resource.data.mentorUid != request.auth.uid
+          && request.resource.data.status == 'pending'
+        )
+        || (
+          request.resource.data.mentorUid == request.auth.uid
+          && request.resource.data.menteeUid is string
+          && request.resource.data.menteeUid.size() > 0
+          && request.resource.data.menteeUid != request.auth.uid
+          && request.resource.data.status == 'offered'
+        )
+      );
       allow update: if signedIn() && (
         (
           request.auth.uid == resource.data.menteeUid
           && request.resource.data.menteeUid == resource.data.menteeUid
           && request.resource.data.mentorUid == resource.data.mentorUid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt', 'menteeNickname'])
           && (
-            request.resource.data.status == resource.data.status
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt', 'menteeNickname'])
+              && (
+                request.resource.data.status == resource.data.status
+                || (
+                  (resource.data.status == 'pending' || resource.data.status == 'accepted')
+                  && request.resource.data.status == 'cancelled'
+                )
+                || (
+                  resource.data.status == 'offered'
+                  && (
+                    request.resource.data.status == 'cancelled'
+                    || request.resource.data.status == 'rejected_by_mentee'
+                  )
+                )
+              )
+            )
             || (
-              (resource.data.status == 'pending' || resource.data.status == 'accepted')
-              && request.resource.data.status == 'cancelled'
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt'])
+              && resource.data.status == 'offered'
+              && request.resource.data.status == 'accepted'
             )
           )
         )
@@ -1162,6 +1188,10 @@ service cloud.firestore {
             || (
               resource.data.status == 'accepted'
               && request.resource.data.status == 'withdrawn'
+            )
+            || (
+              resource.data.status == 'offered'
+              && request.resource.data.status == 'cancelled'
             )
           )
         )
@@ -1201,6 +1231,101 @@ service cloud.firestore {
         || isAdmin()
       );
       allow delete: if false;
+    }
+
+    match /mentorActivities/{activityId} {
+      function activityPairPath() {
+        return /databases/$(database)/documents/mentorPairs/$(request.resource.data.pairId);
+      }
+
+      function activityContentOk() {
+        return request.resource.data.date is string
+          && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && request.resource.data.dateMs is number
+          && request.resource.data.dateMs <= request.time.toMillis() + duration.value(1, 'd')
+          && request.resource.data.type in ['발성', '호흡', '곡 연습', '화음', '녹음', '발음', '기타']
+          && request.resource.data.memo is string
+          && request.resource.data.memo.size() > 0
+          && request.resource.data.memo.size() <= 240;
+      }
+
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'pairId', 'mentorUid', 'mentorNickname', 'menteeUid', 'menteeNickname',
+          'authorUid', 'authorNickname', 'date', 'dateMs', 'type', 'memo', 'createdAt', 'createdAtMs'
+        ])
+        && request.resource.data.pairId is string
+        && exists(activityPairPath())
+        && get(activityPairPath()).data.status == 'active'
+        && request.resource.data.authorUid == request.auth.uid
+        && (
+          request.auth.uid == get(activityPairPath()).data.mentorUid
+          || request.auth.uid == get(activityPairPath()).data.menteeUid
+        )
+        && request.resource.data.mentorUid == get(activityPairPath()).data.mentorUid
+        && request.resource.data.menteeUid == get(activityPairPath()).data.menteeUid
+        && request.resource.data.mentorNickname == get(activityPairPath()).data.mentorNickname
+        && request.resource.data.menteeNickname == get(activityPairPath()).data.menteeNickname
+        && request.resource.data.authorNickname is string
+        && request.resource.data.authorNickname.size() > 0
+        && request.resource.data.authorNickname.size() <= 40
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAtMs is number
+        && activityContentOk();
+
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == resource.data.authorUid
+          && request.resource.data.authorUid == resource.data.authorUid
+          && request.resource.data.pairId == resource.data.pairId
+          && request.resource.data.mentorUid == resource.data.mentorUid
+          && request.resource.data.menteeUid == resource.data.menteeUid
+          && request.resource.data.authorNickname == resource.data.authorNickname
+          && request.resource.data.mentorNickname == resource.data.mentorNickname
+          && request.resource.data.menteeNickname == resource.data.menteeNickname
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.createdAtMs == resource.data.createdAtMs
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'dateMs', 'type', 'memo', 'updatedAtMs'])
+          && request.resource.data.updatedAtMs is number
+          && activityContentOk()
+        )
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mentorNickname', 'menteeNickname', 'authorNickname'])
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['mentorNickname'])
+            || (
+              request.auth.uid == resource.data.mentorUid
+              && request.resource.data.mentorNickname is string
+              && request.resource.data.mentorNickname.size() > 0
+              && request.resource.data.mentorNickname.size() <= 40
+            )
+          )
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['menteeNickname'])
+            || (
+              request.auth.uid == resource.data.menteeUid
+              && request.resource.data.menteeNickname is string
+              && request.resource.data.menteeNickname.size() > 0
+              && request.resource.data.menteeNickname.size() <= 40
+            )
+          )
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorNickname'])
+            || (
+              request.auth.uid == resource.data.authorUid
+              && request.resource.data.authorNickname is string
+              && request.resource.data.authorNickname.size() > 0
+              && request.resource.data.authorNickname.size() <= 40
+            )
+          )
+        )
+        || isAdmin()
+      );
+
+      allow delete: if signedIn()
+        && (request.auth.uid == resource.data.authorUid || isAdmin());
     }
   }
 }

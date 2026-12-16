@@ -18,6 +18,22 @@ export function isCherryGrade(grade: string | undefined | null): boolean {
   return getGradeEmoji(grade) === GRADE_SYSTEM.CHERRY;
 }
 
+/** 평가로 받는 활동 등급. 이 등급이 있으면 닉네임 옆에 딸기를 붙이지 않는다. */
+const EVALUATION_GRADE_EMOJIS = new Set<string>([
+  GRADE_SYSTEM.APPLE,
+  GRADE_SYSTEM.MELON,
+  GRADE_SYSTEM.WATERMELON,
+  GRADE_SYSTEM.EARTH,
+  GRADE_SYSTEM.SATURN,
+  GRADE_SYSTEM.SUN,
+  GRADE_SYSTEM.GALAXY,
+]);
+
+export function isEvaluationGrade(grade: string | undefined | null): boolean {
+  if (isBlankGrade(grade)) return false;
+  return EVALUATION_GRADE_EMOJIS.has(getGradeEmoji(grade));
+}
+
 /**
  * 연습실 예약에 필요한 딸기 자격.
  * 현재 등급이 딸기이거나, 별도 필드로 부여된 경우만 인정한다.
@@ -45,11 +61,16 @@ export function displayGradeEmoji(
   return getGradeEmoji(user.grade);
 }
 
-/** 사과·멜론 등 체리가 아닌 활동 등급 옆에만 딸기 자격을 붙인다. */
+/**
+ * 닉네임 옆에 딸기를 붙일지.
+ * 사과·멜론·수박·지구·토성·태양·은하가 있으면 숨긴다.
+ * 평가등급이 없으면 딸기 자격이 있을 때 보여 준다.
+ */
 export function showsStrawberryBesideGrade(
   user: { grade?: string | null; hasStrawberryGrade?: boolean | null } | null | undefined
 ): boolean {
   if (!userHasStrawberryGrade(user)) return false;
+  if (isEvaluationGrade(user?.grade) || isEvaluationGrade(displayGradeEmoji(user))) return false;
   if (isBlankGrade(user?.grade)) return true;
   const shown = displayGradeEmoji(user);
   return !isStrawberryGrade(shown) && !isCherryGrade(shown);
