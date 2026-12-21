@@ -57,11 +57,28 @@ function yearBucket(map: Map<number, Map<string, number>>, year: number): Map<st
   return bucket;
 }
 
+/** 평가게시판 버스킹·재심사 중, 작성자 외에 멤버가 있으면 듀엣·합창이다. */
+function isEvaluationDuetOrChorus(data: Record<string, unknown>): boolean {
+  const type = String(data.type || '').trim();
+  const category = String(data.category || '').trim();
+  if (type !== 'evaluation') return false;
+  if (category !== 'busking' && category !== 'rejudge') return false;
+
+  const writerNick = String(data.writerNickname || '').trim();
+  const members = Array.isArray(data.members) ? data.members : [];
+  for (const raw of members) {
+    const nick = memberNickname(raw);
+    if (!nick || nick === writerNick) continue;
+    return true;
+  }
+  return false;
+}
+
 /**
- * 모든 게시판 글을 연도별로 센다.
- * 평가게시판(피드백 제외)은 작성자와 함께 부른 멤버를 글마다 1개씩, 같은 사람은 한 번만 센다.
+ * 평가게시판에 올린 듀엣·합창곡을 연도별로 센다.
+ * 솔로는 제외하고, 글을 올린 작성자만 1곡으로 집계한다.
  */
-export function countPostsByMemberYear(
+export function countEvaluationDuetPostsByMemberYear(
   docs: DocLike[],
   nicknameToUid: Map<string, string>
 ): Map<number, Map<string, number>> {
@@ -69,39 +86,14 @@ export function countPostsByMemberYear(
 
   for (const docSnap of docs) {
     const data = docSnap.data() as Record<string, unknown>;
+    if (!isEvaluationDuetOrChorus(data)) continue;
     const year = timestampToLocalYear(data.createdAt);
     if (!year) continue;
 
     const writerUid = String(data.writerUid || '').trim();
     const writerNick = String(data.writerNickname || '').trim();
-    const type = String(data.type || '').trim();
-    const category = String(data.category || '').trim();
-    const bucket = yearBucket(byYear, year);
-    const credited = new Set<string>();
-
-    const creditUid = (uid: string) => {
-      if (!uid || credited.has(uid)) return;
-      credited.add(uid);
-      bump(bucket, uid);
-    };
-    const creditNick = (nick: string) => {
-      const uid = nicknameToUid.get(nick);
-      if (uid) creditUid(uid);
-    };
-
-    if (writerUid) creditUid(writerUid);
-    else creditNick(writerNick);
-
-    if (type === 'evaluation' && category !== 'feedback') {
-      const members = Array.isArray(data.members) ? data.members : [];
-      for (const raw of members) {
-        const nick = memberNickname(raw);
-        if (!nick || nick === writerNick) continue;
-        const uid = nicknameToUid.get(nick);
-        if (uid && uid === writerUid) continue;
-        creditNick(nick);
-      }
-    }
+    const uid = writerUid || nicknameToUid.get(writerNick) || '';
+    bump(yearBucket(byYear, year), uid);
   }
 
   return byYear;

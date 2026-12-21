@@ -529,37 +529,61 @@
 }
 
 .mentor-profile {
-  margin-top: 10px;
-  width: 100%;
+  margin: 12px auto 0;
+  width: min(280px, 100%);
+  text-align: left;
 }
 
-.mentor-profile-row {
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: 8px;
-  margin: 2px 0;
+.mentor-profile-row,
+.mentor-profile-block {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  margin: 0;
   font-size: 0.92rem;
 }
 
-.mentor-profile-row > span {
+.mentor-profile-block {
+  margin-top: 8px;
+}
+
+.mentor-profile-row > span,
+.mentor-profile-label {
   color: var(--paper-muted, #8b7355);
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.6;
 }
 
-.mentor-profile-names,
 .mentor-profile-row strong {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: baseline;
-  gap: 8px;
   font-weight: 650;
+  line-height: 1.6;
 }
 
-.mentor-profile-person {
-  display: inline-flex;
+.mentor-profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mentor-profile-list li {
+  display: flex;
   align-items: baseline;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 1.6rem;
+  padding: 3px 0;
+  border-top: 1px solid var(--paper-border, #e8dcc8);
+}
+
+.mentor-profile-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.mentor-profile-list a {
+  font-weight: 650;
 }
 
 .mentor-profile a {
@@ -573,25 +597,56 @@
 }
 
 .mentor-profile a.mentor-text-link {
+  flex: 0 0 auto;
   font-size: 0.78rem;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .mentor-profile-past {
-  margin-top: 6px;
   color: var(--paper-muted, #8b7355);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
 }
 
 .mentor-profile-past li {
-  margin: 2px 0;
+  display: grid;
+  gap: 1px;
+  justify-content: stretch;
+}
+
+.mentor-profile-past-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mentor-profile-past-main em {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.mentor-profile-past-main a:first-of-type {
+  margin-right: auto;
+}
+
+.mentor-profile-past time {
+  color: var(--paper-muted, #8b7355);
+  font-size: 0.74rem;
 }
 
 .mentor-profile--classic,
 .mentor-profile--classic a,
-.mentor-profile--classic span {
+.mentor-profile--classic span,
+.mentor-profile--classic time,
+.mentor-profile--classic em {
   color: rgba(255, 255, 255, 0.92);
+}
+
+.mentor-profile--classic .mentor-profile-list li {
+  border-top-color: rgba(255, 255, 255, 0.22);
 }
 
 .mentor-popup-backdrop {

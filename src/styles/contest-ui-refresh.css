@@ -1602,6 +1602,46 @@
   background: #f8fafc;
 }
 
+.contest-participate-refresh .contest-grade-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.contest-participate-refresh .contest-grade-picker-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  border-radius: 12px;
+  border: 1px solid rgba(138, 85, 204, 0.28);
+  background: #fff;
+  color: #4c1d95;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.contest-participate-refresh .contest-grade-picker-btn span:first-child {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.contest-participate-refresh .contest-grade-picker-btn.is-on {
+  background: linear-gradient(135deg, #8a55cc 0%, #7c4dbc 100%);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(138, 85, 204, 0.28);
+}
+
+.contest-participate-refresh .contest-grade-picker-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .contest-participate-refresh .contest-participate-field {
   width: 100%;
   padding: 12px 14px;

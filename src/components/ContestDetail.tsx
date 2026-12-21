@@ -53,7 +53,8 @@ interface Contest {
   top3?: Array<{
     rank: number;
     name: string;
-    score: number;
+    score?: number;
+    grade?: string;
   }>;
 }
 
@@ -982,10 +983,10 @@ const ContestDetail: React.FC = () => {
             <div className="contest-info-card">
               <h3 className="contest-info-title">등급전 안내</h3>
               <ul className="contest-info-list">
-                <li>현장에서 라이브를 듣고 점수를 줍니다</li>
+                <li>현장에서 라이브를 듣고 등급을 줍니다</li>
                 <li>솔로, 메인과 서브, 또는 서로 메인이 한 무대를 이룹니다</li>
-                <li>메인과 서브는 점수 하나, 서로 메인은 사람마다 점수 하나입니다</li>
-                <li>0~100점 사이로 점수를 부여할 수 있습니다</li>
+                <li>메인과 서브는 등급 하나, 서로 메인은 사람마다 등급 하나입니다</li>
+                <li>사과, 멜론, 수박, 지구, 토성, 태양 중에서 등급을 고릅니다</li>
               </ul>
             </div>
           </section>
@@ -1097,7 +1098,7 @@ const ContestDetail: React.FC = () => {
             <div className="contest-helper-box">
               {contest.type === '경연' && (
                 <>
-                  💡 점수를 주는 사람입니다. 노래를 평가받는 사람은 평가 대상 탭에서 등록합니다.
+                  💡 등급을 주는 사람입니다. 노래를 평가받는 사람은 평가 대상 탭에서 등록합니다.
                   <br />
                 </>
               )}
@@ -1499,7 +1500,7 @@ const ContestDetail: React.FC = () => {
             <h3 className="contest-section-label">팀 목록</h3>
             <div className="contest-helper-box">
               평가 대상에서 만든 팀입니다.
-              {isNerae ? ' 무대가 끝나면 채점 마감으로 추가 점수 제출을 막을 수 있습니다.' : ''}
+              {isNerae ? ' 무대가 끝나면 채점 마감으로 추가 등급 제출을 막을 수 있습니다.' : ''}
             </div>
             {sortedTeams.length === 0 ? (
               <div className="contest-empty-message">

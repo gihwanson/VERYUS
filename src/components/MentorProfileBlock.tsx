@@ -68,36 +68,48 @@ const MentorProfileBlock: React.FC<MentorProfileBlockProps> = ({ uid, variant })
           )}
         </strong>
       </div>
-      <div className="mentor-profile-row">
-        <span>멘티</span>
-        <strong className="mentor-profile-names">
-          {currentMentees.length === 0
-            ? '없음'
-            : currentMentees.map((item) => (
-                <span key={item.id} className="mentor-profile-person">
-                  <Link to={`/mypage/${item.menteeUid}`}>
-                    {item.menteeNickname}
-                    <MentorLiveGrade uid={item.menteeUid} />
-                  </Link>
-                  <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>
-                </span>
-              ))}
-        </strong>
+      <div className="mentor-profile-block">
+        <span className="mentor-profile-label">멘티</span>
+        {currentMentees.length === 0 ? (
+          <strong>없음</strong>
+        ) : (
+          <ul className="mentor-profile-list">
+            {currentMentees.map((item) => (
+              <li key={item.id}>
+                <Link to={`/mypage/${item.menteeUid}`}>
+                  {item.menteeNickname}
+                  <MentorLiveGrade uid={item.menteeUid} />
+                </Link>
+                <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {past.length > 0 && (
-        <ul className="mentor-profile-past">
-          {past.map((item) => (
-            <li key={item.id}>
-              {item.menteeUid === uid ? '멘토' : '멘티'}{' '}
-              <Link to={`/mypage/${item.menteeUid === uid ? item.mentorUid : item.menteeUid}`}>
-                {item.menteeUid === uid ? item.mentorNickname : item.menteeNickname}
-                <MentorLiveGrade uid={item.menteeUid === uid ? item.mentorUid : item.menteeUid} />
-              </Link>{' '}
-              <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>{' '}
-              {period(item)}
-            </li>
-          ))}
-        </ul>
+        <div className="mentor-profile-block mentor-profile-past">
+          <span className="mentor-profile-label">지난 관계</span>
+          <ul className="mentor-profile-list">
+            {past.map((item) => {
+              const otherUid = item.menteeUid === uid ? item.mentorUid : item.menteeUid;
+              const otherName = item.menteeUid === uid ? item.mentorNickname : item.menteeNickname;
+              const role = item.menteeUid === uid ? '멘토' : '멘티';
+              return (
+                <li key={item.id}>
+                  <span className="mentor-profile-past-main">
+                    <em>{role}</em>
+                    <Link to={`/mypage/${otherUid}`}>
+                      {otherName}
+                      <MentorLiveGrade uid={otherUid} />
+                    </Link>
+                    <Link className="mentor-text-link" to={`/mentors/activity/${item.id}`}>활동</Link>
+                  </span>
+                  <time>{period(item)}</time>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );

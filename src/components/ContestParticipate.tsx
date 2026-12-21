@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { doc, getDoc, collection, addDoc, getDocs, query, where, onSnapshot, updateDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, addDoc, getDocs, query, where, onSnapshot, updateDoc, setDoc, deleteField } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   canAutoJoinBeforeStart,
@@ -11,7 +11,12 @@ import {
   markFinalContestSubmission,
   registerOnParticipateClick,
 } from '../utils/contestParticipant';
-import { getContestGradeFromScore } from '../utils/contestGrade';
+import {
+  CONTEST_ASSIGNABLE_GRADES,
+  contestAssignableGradeLabel,
+  contestGradeFromStoredVote,
+  normalizeContestAssignedGrade,
+} from '../utils/contestGrade';
 import { formatContestStageLines, contestGradeTargetIds, contestBothMainUids } from '../utils/contestStage';
 import {
   contestScoringLockCollection,
@@ -20,6 +25,7 @@ import {
 } from '../utils/contestScoringLock';
 import { contestTypeLabel } from '../types/contest';
 import { getGradeEmoji, getGradeName } from '../utils/gradeDisplay';
+import { GRADE_NAMES } from './AdminTypes';
 import ContestAccessBlock from './ContestAccessBlock';
 import RoundMatchVoteView from './roundMatch/RoundMatchVoteView';
 import ContestSongRequestView from './ContestSongRequestView';
@@ -84,13 +90,35 @@ function ContestStageLineText({
   );
 }
 
-type GradeDraft = { score: string; comment: string };
+type GradeDraft = { assignedGrade: string; comment: string };
+
+const ContestGradePicker: React.FC<{
+  value: string;
+  disabled?: boolean;
+  onChange: (grade: string) => void;
+}> = ({ value, disabled, onChange }) => (
+  <div className="contest-grade-picker" role="group" aria-label="부여할 등급">
+    {CONTEST_ASSIGNABLE_GRADES.map((emoji) => (
+      <button
+        key={emoji}
+        type="button"
+        className={value === emoji ? 'contest-grade-picker-btn is-on' : 'contest-grade-picker-btn'}
+        aria-pressed={value === emoji}
+        disabled={disabled}
+        onClick={() => onChange(emoji)}
+      >
+        <span aria-hidden>{emoji}</span>
+        <span>{GRADE_NAMES[emoji]}</span>
+      </button>
+    ))}
+  </div>
+);
 
 const ContestGradeFields = React.memo(function ContestGradeFields({
   targetId,
   sliceLabel,
   sliceMeta,
-  initialScore,
+  initialGrade,
   initialComment,
   isGrading,
   alreadyGraded,
@@ -106,7 +134,7 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
   /** 서로 메인 등 — 카드 상단과 겹치지 않는 짧은 구역 제목 */
   sliceLabel?: React.ReactNode;
   sliceMeta?: { index: number; total: number };
-  initialScore: string;
+  initialGrade: string;
   initialComment: string;
   isGrading: boolean;
   alreadyGraded: boolean;
@@ -118,17 +146,16 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
   onEdit: (targetId: string) => void;
   onCancelEdit: (targetId: string) => void;
 }) {
-  const [score, setScore] = useState(initialScore);
+  const [assignedGrade, setAssignedGrade] = useState(initialGrade);
   const [comment, setComment] = useState(initialComment);
 
   useEffect(() => {
-    setScore(initialScore);
+    setAssignedGrade(initialGrade);
     setComment(initialComment);
-    onDraftChange(targetId, { score: initialScore, comment: initialComment });
-  }, [initialScore, initialComment, onDraftChange, targetId]);
+    onDraftChange(targetId, { assignedGrade: initialGrade, comment: initialComment });
+  }, [initialGrade, initialComment, onDraftChange, targetId]);
 
-  const scoreNumber = Number(score);
-  const hasGradeHint = score !== '' && !isNaN(scoreNumber) && scoreNumber >= 1 && scoreNumber <= 100;
+  const gradeLabel = contestAssignableGradeLabel(assignedGrade);
   const isSlice = Boolean(sliceLabel);
   const scoringBlocked = scoringClosed && !canOverrideScoringLock;
 
@@ -152,14 +179,9 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
       {alreadyGraded && !isEditing ? (
         <div className="contest-participate-done-card">
           <div className="contest-participate-done-title">평가 제출 완료</div>
-          {score && (
+          {gradeLabel && (
             <div className="contest-participate-done-score">
-              점수: {score}점
-              {hasGradeHint && (
-                <span className="contest-participate-grade-hint-inline">
-                  ({getContestGradeFromScore(scoreNumber)})
-                </span>
-              )}
+              등급: {gradeLabel}
             </div>
           )}
           {comment && <div className="contest-participate-done-comment">&ldquo;{comment}&rdquo;</div>}
@@ -175,26 +197,14 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
         </div>
       ) : (
         <>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={100}
-            placeholder="0~100 사이의 점수 입력"
-            value={score}
-            onChange={(e) => {
-              const nextScore = e.target.value;
-              setScore(nextScore);
-              onDraftChange(targetId, { score: nextScore, comment });
-            }}
+          <ContestGradePicker
+            value={assignedGrade}
             disabled={isGrading}
-            className="contest-participate-field"
+            onChange={(nextGrade) => {
+              setAssignedGrade(nextGrade);
+              onDraftChange(targetId, { assignedGrade: nextGrade, comment });
+            }}
           />
-          {hasGradeHint && (
-            <div className="contest-participate-grade-hint">
-              추천등급: {getContestGradeFromScore(scoreNumber)}
-            </div>
-          )}
           <input
             type="text"
             enterKeyHint="done"
@@ -204,7 +214,7 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
             onChange={(e) => {
               const nextComment = e.target.value;
               setComment(nextComment);
-              onDraftChange(targetId, { score, comment: nextComment });
+              onDraftChange(targetId, { assignedGrade, comment: nextComment });
             }}
             disabled={isGrading}
             className="contest-participate-field"
@@ -216,7 +226,7 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
             <button
               type="button"
               className="contest-participate-submit-btn"
-              onClick={() => onSubmit(targetId, { score, comment })}
+              onClick={() => onSubmit(targetId, { assignedGrade, comment })}
               disabled={isGrading}
             >
               {isGrading
@@ -224,7 +234,7 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
                 : alreadyGraded
                   ? '수정 제출'
                   : isSlice
-                    ? '이 멤버 채점 제출'
+                    ? '이 멤버 등급 제출'
                     : '제출'}
             </button>
             {alreadyGraded && (
@@ -257,8 +267,7 @@ const ContestParticipate: React.FC = () => {
   }, []);
   const isAdmin = user && ['리더', '운영진', '부운영진'].includes(user.role);
   const isNerae = String(user?.nickname || '').trim() === '너래';
-  const [score, setScore] = useState<number | ''>('');
-  const [suggestedGrade, setSuggestedGrade] = useState('');
+  const [assignedGrade, setAssignedGrade] = useState('');
   const [nickname, setNickname] = useState('');
   const [comment, setComment] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -451,7 +460,7 @@ const ContestParticipate: React.FC = () => {
           const targetId = data.target;
           targets.push(targetId);
           submittedGrades[targetId] = {
-            score: String(data.score || ''),
+            assignedGrade: contestGradeFromStoredVote(data),
             comment: data.comment || ''
           };
         });
@@ -469,27 +478,6 @@ const ContestParticipate: React.FC = () => {
     );
     return () => unsub();
   }, [id, user?.nickname]);
-
-  const getGradeFromScore = getContestGradeFromScore;
-
-  const handleScoreChange = (val: string) => {
-    const num = Number(val);
-    if (val === '') {
-      setScore('');
-      setSuggestedGrade('');
-      return;
-    }
-    if (num < 0 || num > 100) {
-      setScore(num);
-      setSuggestedGrade('');
-      setError('점수는 0~100점 사이만 입력 가능합니다.');
-      return;
-    }
-    setScore(num);
-    setError('');
-    // 등급표에 따라 추천등급 계산
-    setSuggestedGrade(getGradeFromScore(num));
-  };
 
   // 참가자 목록 중복 제거 유틸 (평가하는 인원)
   const uniqueParticipants = useMemo(() => {
@@ -590,7 +578,8 @@ const ContestParticipate: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!nickname || score === '' || score < 0 || score > 100) return setError('닉네임과 0~100점 사이의 점수를 입력하세요.');
+    const chosenGrade = normalizeContestAssignedGrade(assignedGrade);
+    if (!nickname || !chosenGrade) return setError('닉네임과 등급을 선택하세요.');
     if (nickname === user.nickname) return setError('본인 평가는 불가합니다.');
     if (!id) return setError('잘못된 콘테스트 접근입니다.');
     // '너래'는 중복 평가 허용
@@ -602,15 +591,14 @@ const ContestParticipate: React.FC = () => {
     await addDoc(collection(db, 'contests', id, 'grades'), {
       ...contestGradeEvaluatorFields(user),
       target: nickname,
-      score,
+      assignedGrade: chosenGrade,
       comment: comment ?? '',
       createdAt: new Date()
     });
     setSuccessMsg('제출이 완료되었습니다. 계속 다른 참가자를 평가할 수 있습니다.');
     setNickname('');
-    setScore('');
+    setAssignedGrade('');
     setComment('');
-    setSuggestedGrade('');
     // setSubmitted(true); // 정규등급전에서는 사용하지 않음
   };
 
@@ -670,10 +658,11 @@ const ContestParticipate: React.FC = () => {
       alert('이 무대는 채점이 마감되었습니다.');
       return;
     }
-    const { score, comment } = draft || gradeDraftRef.current[targetId] || gradeInputs[targetId] || {};
-    const numScore = Number(score);
-    if (!score || isNaN(numScore) || numScore < 0 || numScore > 100) {
-      alert('0~100점 사이의 점수를 입력하세요.');
+    const draftGrade = draft || gradeDraftRef.current[targetId] || gradeInputs[targetId] || { assignedGrade: '', comment: '' };
+    const { comment } = draftGrade;
+    const chosenGrade = normalizeContestAssignedGrade(draftGrade.assignedGrade);
+    if (!chosenGrade) {
+      alert('등급을 선택해 주세요.');
       return;
     }
     gradingRef.current = { ...gradingRef.current, [targetId]: true };
@@ -684,7 +673,8 @@ const ContestParticipate: React.FC = () => {
       if (!snap.empty) {
         const gradeDocRef = snap.docs[0].ref;
         await updateDoc(gradeDocRef, {
-          score: numScore,
+          assignedGrade: chosenGrade,
+          score: deleteField(),
           comment: comment ?? '',
           evaluatorGrade: getGradeEmoji(user.grade),
           ...(user.uid ? { evaluatorUid: user.uid } : {}),
@@ -694,7 +684,7 @@ const ContestParticipate: React.FC = () => {
         await addDoc(collection(db, 'contests', id, 'grades'), {
           ...contestGradeEvaluatorFields(user),
           target: targetId,
-          score: numScore,
+          assignedGrade: chosenGrade,
           comment: comment ?? '',
           createdAt: new Date()
         });
@@ -712,9 +702,9 @@ const ContestParticipate: React.FC = () => {
       }, 3000);
       setGradeInputs((prev) => ({
         ...prev,
-        [targetId]: { score: String(numScore), comment: comment ?? '' },
+        [targetId]: { assignedGrade: chosenGrade, comment: comment ?? '' },
       }));
-      gradeDraftRef.current[targetId] = { score: String(numScore), comment: comment ?? '' };
+      gradeDraftRef.current[targetId] = { assignedGrade: chosenGrade, comment: comment ?? '' };
     } catch (error) {
       console.error('평가 제출 중 오류:', error);
       alert('평가 제출 중 오류가 발생했습니다. 다시 시도해주세요.');
@@ -749,27 +739,24 @@ const ContestParticipate: React.FC = () => {
         const targetIds = contestGradeTargetIds(team);
         for (const targetId of targetIds) {
           const input = gradeDraftRef.current[targetId] || gradeInputs[targetId];
+          const chosenGrade = normalizeContestAssignedGrade(input?.assignedGrade);
           if (
-            input &&
-            input.score &&
+            chosenGrade &&
             !submittedTargetIds.includes(targetId) &&
             (user.nickname === '너래' || !scoringClosedIds.has(targetId))
           ) {
-            const numScore = Number(input.score);
-            if (!isNaN(numScore) && numScore >= 0 && numScore <= 100) {
-              const isMyTeam = user && (
-                team.members.includes(user.uid) ||
-                getMemberNicknames(team).some((nick: string) =>
-                  extractNickname(nick).toLowerCase().replace(/\s/g, '') === user.nickname.toLowerCase().replace(/\s/g, '')
-                )
-              );
-              if (!isMyTeam) {
-                submissionsToProcess.push({
-                  target: targetId,
-                  score: numScore,
-                  comment: input.comment || ''
-                });
-              }
+            const isMyTeam = user && (
+              team.members.includes(user.uid) ||
+              getMemberNicknames(team).some((nick: string) =>
+                extractNickname(nick).toLowerCase().replace(/\s/g, '') === user.nickname.toLowerCase().replace(/\s/g, '')
+              )
+            );
+            if (!isMyTeam) {
+              submissionsToProcess.push({
+                target: targetId,
+                assignedGrade: chosenGrade,
+                comment: input?.comment || ''
+              });
             }
           }
         }
@@ -779,24 +766,21 @@ const ContestParticipate: React.FC = () => {
       const soloTargets = uniqueEvaluationTargets.filter(t => !teams.some(team => Array.isArray(team.members) && team.members.includes(t.uid)));
       for (const target of soloTargets) {
         const input = gradeDraftRef.current[target.uid] || gradeInputs[target.uid];
+        const chosenGrade = normalizeContestAssignedGrade(input?.assignedGrade);
         if (
-          input &&
-          input.score &&
+          chosenGrade &&
           !submittedTargetIds.includes(target.uid) &&
           (user.nickname === '너래' || !scoringClosedIds.has(target.uid))
         ) {
-          const numScore = Number(input.score);
-          if (!isNaN(numScore) && numScore >= 0 && numScore <= 100) {
-            const isMe = user && target.uid === user.uid;
-            const isMeByNickname = user && target.nickname && user.nickname && target.nickname.toLowerCase().trim() === user.nickname.toLowerCase().trim();
-            
-            if (!isMe && !isMeByNickname) {
-              submissionsToProcess.push({
-                target: target.uid,
-                score: numScore,
-                comment: input.comment || ''
-              });
-            }
+          const isMe = user && target.uid === user.uid;
+          const isMeByNickname = user && target.nickname && user.nickname && target.nickname.toLowerCase().trim() === user.nickname.toLowerCase().trim();
+          
+          if (!isMe && !isMeByNickname) {
+            submissionsToProcess.push({
+              target: target.uid,
+              assignedGrade: chosenGrade,
+              comment: input?.comment || ''
+            });
           }
         }
       }
@@ -811,7 +795,7 @@ const ContestParticipate: React.FC = () => {
             await addDoc(collection(db, 'contests', id, 'grades'), {
               ...contestGradeEvaluatorFields(user),
               target: submission.target,
-              score: submission.score,
+              assignedGrade: submission.assignedGrade,
               comment: submission.comment,
               createdAt: new Date()
             });
@@ -1058,20 +1042,12 @@ const ContestParticipate: React.FC = () => {
                   )}
                 </div>
                 <div style={{ width: '100%' }}>
-                  <label style={{ fontWeight: 600, marginBottom: 4, display: 'block' }}>점수 (0~100점 입력)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={score}
-                    onChange={e => handleScoreChange(e.target.value)}
-                    style={{ width: '100%', padding: 14, fontSize: 18, borderRadius: 8, border: '1px solid #E5DAF5', marginTop: 2, marginBottom: 2, boxSizing: 'border-box' }}
-                    placeholder="0~100 사이의 점수를 입력하세요"
+                  <label style={{ fontWeight: 600, marginBottom: 4, display: 'block' }}>등급</label>
+                  <ContestGradePicker
+                    value={assignedGrade}
                     disabled={!hasEvaluatableTargets}
+                    onChange={setAssignedGrade}
                   />
-                  {suggestedGrade && (
-                    <div style={{ marginTop: 8, color: '#8A55CC', fontWeight: 700, fontSize: 18 }}>추천등급: {suggestedGrade}</div>
-                  )}
                 </div>
                 <div style={{ width: '100%' }}>
                   <label style={{ fontWeight: 600 }}>심사내용(선택)</label>
@@ -1186,7 +1162,7 @@ const ContestParticipate: React.FC = () => {
                                         ))}
                                       </div>
                                       <p className="contest-participate-co-main-hint">
-                                        두 분은 <strong>각각</strong> 점수·코멘트를 제출해 주세요.
+                                        두 분은 <strong>각각</strong> 등급·코멘트를 제출해 주세요.
                                       </p>
                                     </div>
                                   );
@@ -1217,7 +1193,7 @@ const ContestParticipate: React.FC = () => {
                                     />
                                     {scoreTargetIds.length === 1 && (
                                       <p className="contest-participate-team-grade-hint">
-                                        이 무대는 팀당 점수 <strong>1번</strong>만 제출하면 됩니다.
+                                        이 무대는 팀당 등급 <strong>1번</strong>만 제출하면 됩니다.
                                       </p>
                                     )}
                                   </>
@@ -1329,7 +1305,7 @@ const ContestParticipate: React.FC = () => {
                                       ? { index: sliceIndex + 1, total: scoreTargetIds.length }
                                       : undefined
                                   }
-                                  initialScore={gradeInputs[targetId]?.score || ''}
+                                  initialGrade={gradeInputs[targetId]?.assignedGrade || ''}
                                   initialComment={gradeInputs[targetId]?.comment || ''}
                                   isGrading={!!grading[targetId]}
                                   alreadyGraded={gradedTargets.includes(targetId)}
@@ -1469,7 +1445,7 @@ const ContestParticipate: React.FC = () => {
                             ) : (
                               <ContestGradeFields
                                 targetId={t.uid}
-                                initialScore={gradeInputs[t.uid]?.score || ''}
+                                initialGrade={gradeInputs[t.uid]?.assignedGrade || ''}
                                 initialComment={gradeInputs[t.uid]?.comment || ''}
                                 isGrading={!!grading[t.uid]}
                                 alreadyGraded={alreadyGraded}

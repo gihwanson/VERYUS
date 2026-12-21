@@ -159,9 +159,9 @@ const ContestCreateNotebook: React.FC = () => {
                 <div>
                   <strong>등급전</strong>
                   <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
-                    <li>현장에서 라이브를 듣고 점수를 줍니다</li>
+                    <li>현장에서 라이브를 듣고 등급을 줍니다</li>
                     <li>솔로, 메인과 서브, 또는 서로 메인이 한 무대를 이룹니다</li>
-                    <li>메인과 서브는 점수 하나, 서로 메인은 사람마다 점수 하나입니다</li>
+                    <li>메인과 서브는 등급 하나, 서로 메인은 사람마다 등급 하나입니다</li>
                   </ul>
                   <div className="contest-type-hint__note">
                     <strong>다음 단계:</strong> 개최하면 앱 사용자가 바로 참여합니다. 무대에 서는 사람은 상세 페이지의 평가 대상에서 등록해주세요.

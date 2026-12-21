@@ -1,6 +1,11 @@
 import { getGradeEmoji } from './gradeDisplay';
 import { getContestEvaluatorVoteWeight } from './contestVoteWeight';
-import { pickApplyContestMean } from './contestGrade';
+import {
+  contestAssignableGradeLabel,
+  contestGradeFromStoredVote,
+  contestGradeRank,
+  pickWeightedContestGrade,
+} from './contestGrade';
 import {
   computeClusterBreakdownFromWeightedVotes,
   computeWeightedOverallMean,
@@ -11,10 +16,17 @@ import {
 export type ContestGradeRecord = {
   evaluator: string;
   target: string;
-  score: number | string;
+  score?: number | string;
+  assignedGrade?: string;
   comment?: string;
   evaluatorGrade?: string;
   evaluatorRole?: string;
+};
+
+export type ContestGradeTally = {
+  grade: string;
+  votes: number;
+  weight: number;
 };
 
 export type ParticipantContestVotes = {
@@ -25,6 +37,8 @@ export type ParticipantContestVotes = {
   overallMean: number | null;
   clusterMean: number | null;
   clusterBreakdown: ClusterMeanBreakdown;
+  appliedGrade: string;
+  gradeTally: ContestGradeTally[];
 };
 
 export type ContestAggregationContext = {
@@ -43,16 +57,18 @@ function resolveGradeEmoji(
 function buildVote(
   grade: ContestGradeRecord,
   evaluatorGradeByNickname: Record<string, string> | undefined
-): WeightedScoreVote {
+): WeightedScoreVote & { assignedGrade: string } {
+  const assignedGrade = contestGradeFromStoredVote(grade);
   const score = Number(grade.score);
   const emoji = resolveGradeEmoji(grade, evaluatorGradeByNickname);
   const weight = getContestEvaluatorVoteWeight(emoji);
   return {
-    score,
+    score: Number.isFinite(score) ? score : contestGradeRank(assignedGrade),
     weight,
     evaluator: grade.evaluator,
     evaluatorGradeEmoji: emoji,
-    valid: Number.isFinite(score),
+    assignedGrade,
+    valid: Boolean(assignedGrade),
   };
 }
 
@@ -61,7 +77,7 @@ export function buildContestAggregationContext(
   evaluatorGradeByNickname?: Record<string, string>
 ): ContestAggregationContext {
   const commentsByTarget: Record<string, string[]> = {};
-  const votesByTarget: Record<string, WeightedScoreVote[]> = {};
+  const votesByTarget: Record<string, Array<WeightedScoreVote & { assignedGrade: string }>> = {};
 
   for (const g of grades) {
     if (!votesByTarget[g.target]) votesByTarget[g.target] = [];
@@ -78,6 +94,16 @@ export function buildContestAggregationContext(
     const validVotes = votes.filter((v) => v.valid);
     const effectiveWeight = validVotes.reduce((s, v) => s + v.weight, 0);
     const clusterBreakdown = computeClusterBreakdownFromWeightedVotes(votes);
+    const gradeTally: ContestGradeTally[] = [];
+    for (const vote of validVotes) {
+      const found = gradeTally.find((item) => item.grade === vote.assignedGrade);
+      if (found) {
+        found.votes += 1;
+        found.weight += vote.weight;
+      } else if (vote.assignedGrade) {
+        gradeTally.push({ grade: vote.assignedGrade, votes: 1, weight: vote.weight });
+      }
+    }
     byTarget[target] = {
       votes,
       comments: commentsByTarget[target] || [],
@@ -86,6 +112,10 @@ export function buildContestAggregationContext(
       overallMean: computeWeightedOverallMean(votes),
       clusterMean: clusterBreakdown.clusterMean,
       clusterBreakdown,
+      appliedGrade: pickWeightedContestGrade(
+        validVotes.map((vote) => ({ grade: vote.assignedGrade, weight: vote.weight }))
+      ),
+      gradeTally,
     };
   }
 
@@ -103,12 +133,12 @@ export function rankContestTargets(ctx: ContestAggregationContext): ContestTarge
   return Object.entries(ctx.byTarget)
     .map(([target, data]) => ({
       target,
-      applyScore: pickApplyContestMean(data.overallMean, data.clusterMean),
+      applyScore: contestGradeRank(data.appliedGrade),
       overallMean: data.overallMean ?? 0,
     }))
     .sort((a, b) => {
-      const aScore = a.applyScore ?? a.overallMean;
-      const bScore = b.applyScore ?? b.overallMean;
+      const aScore = a.applyScore ?? -1;
+      const bScore = b.applyScore ?? -1;
       if (bScore !== aScore) return bScore - aScore;
       return b.overallMean - a.overallMean;
     })
@@ -121,12 +151,13 @@ export function rankContestTargets(ctx: ContestAggregationContext): ContestTarge
 export function computeContestTop3Targets(
   grades: ContestGradeRecord[],
   evaluatorGradeByNickname?: Record<string, string>
-): { target: string; avg: number }[] {
+): { target: string; avg: number; grade: string }[] {
   const { byTarget } = buildContestAggregationContext(grades, evaluatorGradeByNickname);
   return rankContestTargets({ byTarget })
     .slice(0, 3)
     .map((item) => ({
       target: item.target,
       avg: item.applyScore ?? item.overallMean,
+      grade: contestAssignableGradeLabel(byTarget[item.target]?.appliedGrade || ''),
     }));
 }

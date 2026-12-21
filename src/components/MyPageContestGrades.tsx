@@ -78,7 +78,7 @@ const MyPageContestGrades: React.FC<Props> = ({ profileUid, isOwner }) => {
         const scoreLabel =
           record.appliedScore != null && Number.isFinite(record.appliedScore)
             ? `${record.appliedScore.toFixed(1)}점`
-            : '-';
+            : '';
         return (
           <article key={record.id} className="mypage-contest-grade-card">
             <header className="mypage-contest-grade-card-head">
@@ -102,10 +102,12 @@ const MyPageContestGrades: React.FC<Props> = ({ profileUid, isOwner }) => {
                   <span aria-hidden>{gradeEmoji}</span> {getGradeName(record.appliedGrade)}
                 </span>
               </div>
-              <div className="mypage-contest-grade-metric">
-                <span className="mypage-contest-grade-metric-label">적용 점수</span>
-                <span className="mypage-contest-grade-metric-value">{scoreLabel}</span>
-              </div>
+              {scoreLabel ? (
+                <div className="mypage-contest-grade-metric">
+                  <span className="mypage-contest-grade-metric-label">적용 점수</span>
+                  <span className="mypage-contest-grade-metric-value">{scoreLabel}</span>
+                </div>
+              ) : null}
               <div className="mypage-contest-grade-metric">
                 <span className="mypage-contest-grade-metric-label">
                   {record.rankedCount != null && record.rankedCount > 0

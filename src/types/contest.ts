@@ -21,7 +21,7 @@ export interface ContestBase {
   currentRoundNumber?: number;
   defaultTeamAName?: string;
   defaultTeamBName?: string;
-  top3?: Array<{ rank: number; name: string; score: number }>;
+  top3?: Array<{ rank: number; name: string; score?: number; grade?: string }>;
 }
 
 export interface RoundDoc {

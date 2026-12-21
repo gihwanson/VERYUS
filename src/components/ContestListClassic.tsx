@@ -24,7 +24,8 @@ interface Contest {
   top3?: Array<{
     rank: number;
     name: string;
-    score: number;
+    score?: number;
+    grade?: string;
   }>;
 }
 
@@ -39,7 +40,7 @@ interface User {
 interface Top3Item {
   rank: number;
   name: string;
-  score: number;
+  grade: string;
 }
 
 const ContestListClassic: React.FC = () => {
@@ -116,7 +117,7 @@ const ContestListClassic: React.FC = () => {
     if (!window.confirm('정말로 이 콘테스트를 종료하시겠습니까? 종료 후에는 누구도 참여할 수 없습니다.')) return;
     
     try {
-      // 1. grades 컬렉션에서 점수순 top3 계산
+      // 1. grades 컬렉션에서 등급순 top3 계산
       const gradesSnap = await getDocs(collection(db, 'contests', contest.id, 'grades'));
       const grades = gradesSnap.docs.map(doc => doc.data()) as ContestGradeRecord[];
       const usersSnap = await getDocs(collection(db, 'users'));
@@ -145,10 +146,10 @@ const ContestListClassic: React.FC = () => {
               const p = participants.find((pp: any) => pp.uid === uid);
               return p && p.nickname ? p.nickname : displayNameFromContestUid(uid);
             }).join(', ') : '';
-            return { rank: idx + 1, name: `${team.teamName} (${memberNames})`, score: item.avg };
+            return { rank: idx + 1, name: `${team.teamName} (${memberNames})`, grade: item.grade };
           }
           const solo = participants.find((p: any) => p.uid === item.target);
-          return { rank: idx + 1, name: solo && solo.nickname ? solo.nickname : displayNameFromContestUid(item.target), score: item.avg };
+          return { rank: idx + 1, name: solo && solo.nickname ? solo.nickname : displayNameFromContestUid(item.target), grade: item.grade };
         });
       }
       

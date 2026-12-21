@@ -12,7 +12,7 @@ import { readVeryusUserFromStorage } from '../utils/veryusUserStorage';
 import GlobalLoadingScreen from './GlobalLoadingScreen';
 import PullToRefresh from './PullToRefresh';
 import { approvedSongCountsByNicknameFromDocs } from '../utils/approvedSongMilestone';
-import { countApprovedSongsByMemberYear, countPostsByMemberYear } from '../utils/hallYearlyStats';
+import { countApprovedSongsByMemberYear, countEvaluationDuetPostsByMemberYear } from '../utils/hallYearlyStats';
 
 type RankEntry = {
   uid: string;
@@ -47,7 +47,7 @@ type HallCachePayload = {
 
 const MEDALS = ['1', '2', '3'];
 const SHOW_HALL_DEBUG_LOG = Boolean(import.meta.env.DEV);
-const HALL_CACHE_KEY = 'veryus_hall_of_fame_cache_v1';
+const HALL_CACHE_KEY = 'veryus_hall_of_fame_cache_v2';
 const RANKING_INITIAL_VISIBLE = 30;
 const RANKING_LOAD_MORE_STEP = 30;
 
@@ -339,7 +339,7 @@ const HallOfFame: React.FC = () => {
         });
         return out;
       };
-      const nextYearlyPostRankings = toYearRankings(countPostsByMemberYear(postsSnap.docs, nicknameToUid));
+      const nextYearlyPostRankings = toYearRankings(countEvaluationDuetPostsByMemberYear(postsSnap.docs, nicknameToUid));
       const nextYearlyApprovedRankings = toYearRankings(
         countApprovedSongsByMemberYear(approvedSongsSnap.docs, nicknameToUid)
       );
@@ -536,11 +536,11 @@ const HallOfFame: React.FC = () => {
       base.unshift(
         {
           key: 'yearlyPost',
-          title: `${selectedYear}년 게시글 최다`,
-          subtitle: '모든 게시판 작성 수. 평가게시판은 작성자와 함께 부른 멤버를 글마다 1개씩 집계',
+          title: `${selectedYear}년 듀엣/합창곡 최다`,
+          subtitle: '평가게시판에 올린 듀엣·합창곡. 솔로는 제외하고, 글을 올린 멤버만 집계',
           ranking: yearlyPostRankings[yearKey] || [],
-          unit: '개',
-          metricLabel: '작성 수',
+          unit: '곡',
+          metricLabel: '곡 수',
           emptyMessage: `${selectedYear}년 집계가 없습니다.`,
         },
         {

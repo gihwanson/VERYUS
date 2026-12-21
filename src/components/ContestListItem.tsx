@@ -10,7 +10,7 @@ export type ContestListItemContest = {
   deadline: { seconds?: number } | null;
   isStarted: boolean;
   ended?: boolean;
-  top3?: Array<{ rank: number; name: string; score: number }>;
+  top3?: Array<{ rank: number; name: string; score?: number; grade?: string }>;
 };
 
 type Props = {
@@ -64,7 +64,9 @@ const ContestListItem: React.FC<Props> = ({
           <div className="contest-top3 contest-list-card__top3">
             {contest.top3.map((item) => (
               <span key={item.rank} className={`contest-top3-badge rank-${item.rank}`}>
-                {rankLabel(item.rank)} {prettifyStoredContestRankName(item.name)} ({item.score ? item.score.toFixed(1) : '-'})
+                {rankLabel(item.rank)} {prettifyStoredContestRankName(item.name)} (
+                  {item.grade || (item.score != null && Number.isFinite(Number(item.score)) ? Number(item.score).toFixed(1) : '-')}
+                )
               </span>
             ))}
           </div>
