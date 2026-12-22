@@ -15,7 +15,10 @@ import {
   cancelMentorOffer,
   setMentorOffering,
   setMentorSeeking,
+  formatMentorMonthTerms,
+  parseMentorMonthTerms,
   withdrawMentorAcceptance,
+  type MentorMonthTerms,
   endMentorPair,
   pairFromDoc,
   type MentorLogType,
@@ -35,6 +38,8 @@ import './MentorBoard.css';
 interface ListedUser extends GradeCarrier {
   uid: string;
   nickname: string;
+  seekTerms: MentorMonthTerms | null;
+  offerTerms: MentorMonthTerms | null;
 }
 
 interface OpenRequest {
@@ -75,13 +80,34 @@ function memberFromUser(uid: string, data: Record<string, unknown>): ListedUser 
     nickname: String(data.nickname || ''),
     grade: typeof data.grade === 'string' ? data.grade : null,
     hasStrawberryGrade: typeof data.hasStrawberryGrade === 'boolean' ? data.hasStrawberryGrade : null,
+    seekTerms: parseMentorMonthTerms(data.mentorSeekTerms),
+    offerTerms: parseMentorMonthTerms(data.mentorOfferTerms),
   };
+}
+
+function digitsOnly(value: string) {
+  return value.replace(/[^\d]/g, '');
 }
 
 const MentorBoard: React.FC = () => {
   const location = useLocation();
   const historyMode = location.pathname.endsWith('/history');
-  const [me, setMe] = useState<{ uid: string; nickname: string; seeking: boolean; offering: boolean } | null>(null);
+  const [me, setMe] = useState<{
+    uid: string;
+    nickname: string;
+    seeking: boolean;
+    offering: boolean;
+    seekTerms: MentorMonthTerms | null;
+    offerTerms: MentorMonthTerms | null;
+  } | null>(null);
+  const [seekFormOpen, setSeekFormOpen] = useState(false);
+  const [offerFormOpen, setOfferFormOpen] = useState(false);
+  const [seekTimes, setSeekTimes] = useState('1');
+  const [seekPrice, setSeekPrice] = useState('');
+  const [offerTimes, setOfferTimes] = useState('1');
+  const [offerPrice, setOfferPrice] = useState('');
+  const [seekCoffee, setSeekCoffee] = useState(false);
+  const [offerFree, setOfferFree] = useState(false);
   const [seeking, setSeeking] = useState<ListedUser[]>([]);
   const [offering, setOffering] = useState<ListedUser[]>([]);
   const [nickname, setNickname] = useState('');
@@ -124,6 +150,8 @@ const MentorBoard: React.FC = () => {
           nickname: String(data.nickname || ''),
           seeking: data.mentorSeeking === true,
           offering: data.mentorOffering === true,
+          seekTerms: parseMentorMonthTerms(data.mentorSeekTerms),
+          offerTerms: parseMentorMonthTerms(data.mentorOfferTerms),
         });
       });
     } catch {
@@ -350,6 +378,52 @@ const MentorBoard: React.FC = () => {
       () => offerMentorship({ uid: me.uid, nickname: me.nickname }, targetNickname),
       '멘토로 지원했습니다. 상대가 수락하면 너래 승인을 기다립니다.'
     );
+  };
+
+  const openSeekForm = () => {
+    if (!me) return;
+    setSeekTimes(String(me.seekTerms?.timesPerMonth || 1));
+    setSeekCoffee(me.seekTerms?.courtesy === 'coffee');
+    setSeekPrice(me.seekTerms && me.seekTerms.courtesy !== 'coffee' ? String(me.seekTerms.monthlyPrice) : '');
+    setSeekFormOpen(true);
+    setOfferFormOpen(false);
+  };
+
+  const openOfferForm = () => {
+    if (!me) return;
+    setOfferTimes(String(me.offerTerms?.timesPerMonth || 1));
+    setOfferFree(me.offerTerms?.courtesy === 'free');
+    setOfferPrice(me.offerTerms && me.offerTerms.courtesy !== 'free' ? String(me.offerTerms.monthlyPrice) : '');
+    setOfferFormOpen(true);
+    setSeekFormOpen(false);
+  };
+
+  const saveSeekTerms = () => {
+    if (!me) return;
+    const timesPerMonth = Number(seekTimes);
+    const monthlyPrice = seekCoffee ? 0 : Number(digitsOnly(seekPrice));
+    void run(async () => {
+      await setMentorSeeking(
+        me.uid,
+        true,
+        seekCoffee ? { timesPerMonth, monthlyPrice: 0, courtesy: 'coffee' } : { timesPerMonth, monthlyPrice }
+      );
+      setSeekFormOpen(false);
+    }, me.seeking ? '멘토 찾기 조건을 바꿨습니다.' : '멘토 찾기 목록에 올렸습니다.');
+  };
+
+  const saveOfferTerms = () => {
+    if (!me) return;
+    const timesPerMonth = Number(offerTimes);
+    const monthlyPrice = offerFree ? 0 : Number(digitsOnly(offerPrice));
+    void run(async () => {
+      await setMentorOffering(
+        me.uid,
+        true,
+        offerFree ? { timesPerMonth, monthlyPrice: 0, courtesy: 'free' } : { timesPerMonth, monthlyPrice }
+      );
+      setOfferFormOpen(false);
+    }, me.offering ? '멘티 받기 조건을 바꿨습니다.' : '멘티 받기 목록에 올렸습니다.');
   };
 
   const mentorQuery = mentorFilter.trim().toLowerCase();
@@ -708,22 +782,186 @@ const MentorBoard: React.FC = () => {
             type="button"
             className={`mentor-toggle${me?.seeking ? ' is-on' : ''}`}
             disabled={busy || Boolean(myMentor)}
-            onClick={() => me && void run(() => setMentorSeeking(me.uid, !me.seeking), me.seeking ? '멘토 찾기 목록에서 내렸습니다.' : '멘토 찾기 목록에 올렸습니다.')}
+            onClick={() => {
+              if (!me) return;
+              if (me.seeking) {
+                setSeekFormOpen(false);
+                void run(() => setMentorSeeking(me.uid, false), '멘토 찾기 목록에서 내렸습니다.');
+                return;
+              }
+              openSeekForm();
+            }}
           >
             <span>멘토 찾기</span>
-            <small>{me?.seeking ? '목록에 올라가 있음' : '목록에 올리기'}</small>
+            <small>
+              {me?.seeking
+                ? me.seekTerms
+                  ? formatMentorMonthTerms(me.seekTerms)
+                  : '목록에 올라가 있음'
+                : '월 횟수와 월 금액 적기'}
+            </small>
           </button>
           <button
             type="button"
             className={`mentor-toggle${me?.offering ? ' is-on' : ''}`}
             disabled={busy}
-            onClick={() => me && void run(() => setMentorOffering(me.uid, !me.offering), me.offering ? '멘티 받기를 그만했습니다.' : '멘티 받기 목록에 올렸습니다.')}
+            onClick={() => {
+              if (!me) return;
+              if (me.offering) {
+                setOfferFormOpen(false);
+                void run(() => setMentorOffering(me.uid, false), '멘티 받기를 그만했습니다.');
+                return;
+              }
+              openOfferForm();
+            }}
           >
             <span>멘티 받기</span>
-            <small>{me?.offering ? '받는 중' : '목록에 올리기'}</small>
+            <small>
+              {me?.offering
+                ? me.offerTerms
+                  ? formatMentorMonthTerms(me.offerTerms)
+                  : '받는 중'
+                : '월 횟수와 월 금액 적기'}
+            </small>
           </button>
         </div>
-        <p className="mentor-hint">그만받기 후에도 닉네임 요청은 받을 수 있습니다. 목록에서 내리면 아직 수락되지 않은 요청은 함께 취소됩니다.</p>
+        {(me?.seeking || me?.offering) && (
+          <div className="mentor-terms-edit">
+            {me.seeking && (
+              <button type="button" className="mentor-text-btn" disabled={busy} onClick={openSeekForm}>
+                멘토 찾기 조건 바꾸기
+              </button>
+            )}
+            {me.offering && (
+              <button type="button" className="mentor-text-btn" disabled={busy} onClick={openOfferForm}>
+                멘티 받기 조건 바꾸기
+              </button>
+            )}
+          </div>
+        )}
+        {seekFormOpen && (
+          <form
+            className="mentor-terms-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveSeekTerms();
+            }}
+          >
+            <p>멘토를 찾을 때 보이는 조건입니다. 금액은 한 달 기준입니다.</p>
+            <label>
+              한 달에 몇 번
+              <input
+                type="number"
+                min={1}
+                max={30}
+                inputMode="numeric"
+                value={seekTimes}
+                onChange={(event) => setSeekTimes(event.target.value)}
+              />
+            </label>
+            <div className="mentor-terms-choice">
+              <label>
+                <input
+                  type="radio"
+                  name="seek-pay"
+                  checked={!seekCoffee}
+                  onChange={() => setSeekCoffee(false)}
+                />
+                한 달에 얼마
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="seek-pay"
+                  checked={seekCoffee}
+                  onChange={() => setSeekCoffee(true)}
+                />
+                커피라도 사드릴게요
+              </label>
+            </div>
+            {!seekCoffee && (
+              <label>
+                한 달에 얼마 (원)
+                <input
+                  inputMode="numeric"
+                  placeholder="예: 200000"
+                  value={seekPrice}
+                  onChange={(event) => setSeekPrice(digitsOnly(event.target.value))}
+                />
+              </label>
+            )}
+            <div className="mentor-terms-form-actions">
+              <button className="mentor-btn" type="submit" disabled={busy || (!seekCoffee && seekPrice === '')}>
+                {me?.seeking ? '조건 저장' : '목록에 올리기'}
+              </button>
+              <button type="button" className="mentor-text-btn" onClick={() => setSeekFormOpen(false)}>
+                취소
+              </button>
+            </div>
+          </form>
+        )}
+        {offerFormOpen && (
+          <form
+            className="mentor-terms-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveOfferTerms();
+            }}
+          >
+            <p>멘티를 받을 때 보이는 조건입니다. 금액은 한 달 기준입니다.</p>
+            <label>
+              한 달에 몇 번
+              <input
+                type="number"
+                min={1}
+                max={30}
+                inputMode="numeric"
+                value={offerTimes}
+                onChange={(event) => setOfferTimes(event.target.value)}
+              />
+            </label>
+            <div className="mentor-terms-choice">
+              <label>
+                <input
+                  type="radio"
+                  name="offer-pay"
+                  checked={!offerFree}
+                  onChange={() => setOfferFree(false)}
+                />
+                한 달에 얼마
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="offer-pay"
+                  checked={offerFree}
+                  onChange={() => setOfferFree(true)}
+                />
+                무료로 해줄게요
+              </label>
+            </div>
+            {!offerFree && (
+              <label>
+                한 달에 얼마 (원)
+                <input
+                  inputMode="numeric"
+                  placeholder="예: 200000"
+                  value={offerPrice}
+                  onChange={(event) => setOfferPrice(digitsOnly(event.target.value))}
+                />
+              </label>
+            )}
+            <div className="mentor-terms-form-actions">
+              <button className="mentor-btn" type="submit" disabled={busy || (!offerFree && offerPrice === '')}>
+                {me?.offering ? '조건 저장' : '목록에 올리기'}
+              </button>
+              <button type="button" className="mentor-text-btn" onClick={() => setOfferFormOpen(false)}>
+                취소
+              </button>
+            </div>
+          </form>
+        )}
+        <p className="mentor-hint">목록에 올린 조건은 다른 멤버에게 보입니다. 목록에서 내리면 아직 수락되지 않은 요청은 함께 취소됩니다. 그만받기 후에도 닉네임 요청은 받을 수 있습니다.</p>
 
         {openMine && (
           <div className="mentor-status">
@@ -846,10 +1084,15 @@ const MentorBoard: React.FC = () => {
           <ul className="mentor-people">
             {sortedSeeking.map((person) => (
               <li key={person.uid}>
-                <Link className="mentor-person-name" to={`/mypage/${person.uid}`}>
-                  {person.nickname}
-                  <MentorGradeMark user={person} />
-                </Link>
+                <div className="mentor-person-main">
+                  <Link className="mentor-person-name" to={`/mypage/${person.uid}`}>
+                    {person.nickname}
+                    <MentorGradeMark user={person} />
+                  </Link>
+                  <p className={`mentor-terms${person.seekTerms ? '' : ' is-empty'}`}>
+                    {person.seekTerms ? formatMentorMonthTerms(person.seekTerms) : '조건 미입력'}
+                  </p>
+                </div>
                 <span className="mentor-person-actions">
                   {person.uid !== me?.uid && (
                     myOffers.some((item) => item.menteeUid === person.uid) ? (
@@ -890,10 +1133,15 @@ const MentorBoard: React.FC = () => {
           <ul className="mentor-people">
             {sortedOffering.map((person) => (
               <li key={person.uid}>
-                <Link className="mentor-person-name" to={`/mypage/${person.uid}`}>
-                  {person.nickname}
-                  <MentorGradeMark user={person} />
-                </Link>
+                <div className="mentor-person-main">
+                  <Link className="mentor-person-name" to={`/mypage/${person.uid}`}>
+                    {person.nickname}
+                    <MentorGradeMark user={person} />
+                  </Link>
+                  <p className={`mentor-terms${person.offerTerms ? '' : ' is-empty'}`}>
+                    {person.offerTerms ? formatMentorMonthTerms(person.offerTerms) : '조건 미입력'}
+                  </p>
+                </div>
                 <span className="mentor-person-actions">
                   {person.uid !== me?.uid && (
                     <button type="button" className="mentor-text-btn" disabled={busy} onClick={() => ask(person.nickname)}>

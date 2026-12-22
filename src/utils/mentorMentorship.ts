@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { renameMentorActivityNicknames } from './mentorActivity';
+import { NotificationService } from './notificationService';
 
 export type MentorLogType =
   | 'request'
@@ -143,27 +144,67 @@ async function closeOpenRequests(
   }
 }
 
-export async function setMentorSeeking(uid: string, on: boolean) {
-  if (on) {
-    const active = await activePairDoc(uid);
-    if (active) throw new Error('멘토가 있는 동안에는 멘토 찾기 목록에 올라갈 수 없습니다.');
-  }
-  await updateDoc(doc(db, 'users', uid), { mentorSeeking: on });
-  if (!on) {
-    await closeOpenRequests(uid, ['pending'], 'request_cancel');
-    await closeOpenRequests(uid, ['offered'], 'offer_cancel');
+export type MentorMonthTerms = {
+  timesPerMonth: number;
+  monthlyPrice: number;
+  courtesy?: 'coffee' | 'free';
+};
+
+const MAX_MONTHLY_PRICE = 5_000_000;
+
+export function parseMentorMonthTerms(raw: unknown): MentorMonthTerms | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Record<string, unknown>;
+  const timesPerMonth = Number(data.timesPerMonth);
+  const monthlyPrice = Number(data.monthlyPrice);
+  const courtesy = data.courtesy === 'coffee' || data.courtesy === 'free' ? data.courtesy : undefined;
+  if (!Number.isInteger(timesPerMonth) || timesPerMonth < 1 || timesPerMonth > 30) return null;
+  if (courtesy) return { timesPerMonth, monthlyPrice: 0, courtesy };
+  if (!Number.isInteger(monthlyPrice) || monthlyPrice < 0 || monthlyPrice > MAX_MONTHLY_PRICE) return null;
+  return { timesPerMonth, monthlyPrice };
+}
+
+function assertMentorMonthTerms(terms: MentorMonthTerms) {
+  if (!parseMentorMonthTerms(terms)) {
+    throw new Error('한 달 횟수는 1회부터 30회, 금액은 0원부터 500만 원까지 입력할 수 있습니다.');
   }
 }
 
-export async function setMentorOffering(uid: string, on: boolean) {
-  await updateDoc(doc(db, 'users', uid), { mentorOffering: on });
-  if (!on) {
-    const snap = await getDocs(query(collection(db, REQUESTS), where('mentorUid', '==', uid)));
-    for (const item of snap.docs) {
-      if (item.data().status !== 'pending') continue;
-      await updateDoc(item.ref, { status: 'cancelled', resolvedAt: serverTimestamp() });
-      await addLog('request_cancel', peopleOf(item.data()));
-    }
+export function formatMentorMonthTerms(terms: MentorMonthTerms) {
+  const times = `월 ${terms.timesPerMonth}회`;
+  if (terms.courtesy === 'coffee') return `${times} · 커피라도 사드릴게요`;
+  if (terms.courtesy === 'free') return `${times} · 무료로 해줄게요`;
+  const price = terms.monthlyPrice === 0 ? '무료' : `${terms.monthlyPrice.toLocaleString('ko-KR')}원`;
+  return `${times} · 월 ${price}`;
+}
+
+export async function setMentorSeeking(uid: string, on: boolean, terms?: MentorMonthTerms) {
+  if (on) {
+    const active = await activePairDoc(uid);
+    if (active) throw new Error('멘토가 있는 동안에는 멘토 찾기 목록에 올라갈 수 없습니다.');
+    if (!terms) throw new Error('한 달 횟수와 한 달 금액을 입력해 주세요.');
+    assertMentorMonthTerms(terms);
+    await updateDoc(doc(db, 'users', uid), { mentorSeeking: true, mentorSeekTerms: terms });
+    return;
+  }
+  await updateDoc(doc(db, 'users', uid), { mentorSeeking: false });
+  await closeOpenRequests(uid, ['pending'], 'request_cancel');
+  await closeOpenRequests(uid, ['offered'], 'offer_cancel');
+}
+
+export async function setMentorOffering(uid: string, on: boolean, terms?: MentorMonthTerms) {
+  if (on) {
+    if (!terms) throw new Error('한 달 횟수와 한 달 금액을 입력해 주세요.');
+    assertMentorMonthTerms(terms);
+    await updateDoc(doc(db, 'users', uid), { mentorOffering: true, mentorOfferTerms: terms });
+    return;
+  }
+  await updateDoc(doc(db, 'users', uid), { mentorOffering: false });
+  const snap = await getDocs(query(collection(db, REQUESTS), where('mentorUid', '==', uid)));
+  for (const item of snap.docs) {
+    if (item.data().status !== 'pending') continue;
+    await updateDoc(item.ref, { status: 'cancelled', resolvedAt: serverTimestamp() });
+    await addLog('request_cancel', peopleOf(item.data()));
   }
 }
 
@@ -240,6 +281,11 @@ export async function acceptMentorOffer(requestId: string, menteeUid: string) {
   if (active) throw new Error('이미 멘토가 있습니다.');
   await updateDoc(item.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
   await addLog('offer_accept', peopleOf(data));
+  await NotificationService.notifyNeraeOfMentorApproval({
+    menteeNickname: String(data.menteeNickname || ''),
+    mentorNickname: String(data.mentorNickname || ''),
+    requestId,
+  });
   await closeOpenRequests(menteeUid, ['offered'], 'offer_cancel', requestId);
   await closeOpenRequests(menteeUid, ['pending'], 'request_cancel', requestId);
 }
@@ -280,6 +326,11 @@ export async function acceptMentorRequest(requestId: string, mentorUid: string) 
   if (active) throw new Error('이미 멘토가 확정된 회원의 요청입니다.');
   await updateDoc(item.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
   await addLog('accept', peopleOf(data));
+  await NotificationService.notifyNeraeOfMentorApproval({
+    menteeNickname: String(data.menteeNickname || ''),
+    mentorNickname: String(data.mentorNickname || ''),
+    requestId,
+  });
 }
 
 export async function rejectMentorRequest(requestId: string, mentorUid: string) {

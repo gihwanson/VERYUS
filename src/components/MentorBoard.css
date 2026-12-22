@@ -295,6 +295,90 @@
   cursor: default;
 }
 
+.mentor-terms-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.mentor-terms-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px dashed var(--paper-border, #e8dcc8);
+  border-radius: 4px;
+}
+
+.mentor-terms-form p {
+  margin: 0;
+  color: var(--paper-muted, #8b7355);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.mentor-terms-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.mentor-terms-form input,
+.mentor-terms-form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--paper-border, #e8dcc8);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.mentor-terms-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mentor-terms-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.mentor-terms-form .mentor-terms-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+}
+
+.mentor-terms-form .mentor-terms-choice input {
+  width: auto;
+  margin: 0;
+}
+
+.mentor-person-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mentor-terms {
+  margin: 0;
+  color: var(--paper-body, #4a3f32);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.mentor-terms.is-empty {
+  color: var(--paper-muted, #8b7355);
+}
+
 .mentor-hint,
 .mentor-empty {
   color: var(--paper-muted, #8b7355);

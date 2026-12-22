@@ -92,6 +92,36 @@ function ContestStageLineText({
 
 type GradeDraft = { assignedGrade: string; comment: string };
 
+function ContestScoringLockControl({
+  closed,
+  busy,
+  onToggle,
+}: {
+  closed: boolean;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="contest-participate-scoring-lock">
+      <button
+        type="button"
+        className={`contest-participate-scoring-lock-btn${closed ? ' is-closed' : ''}`}
+        disabled={busy}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onToggle();
+        }}
+      >
+        {busy ? '저장 중...' : closed ? '멤버 평가 다시 열기' : '멤버 평가 마감'}
+      </button>
+      <p className="contest-participate-scoring-lock-hint">
+        너래만 보입니다. 다른 멤버가 이 무대에 등급을 더 내지 못하게 합니다.
+      </p>
+    </div>
+  );
+}
+
 const ContestGradePicker: React.FC<{
   value: string;
   disabled?: boolean;
@@ -235,7 +265,7 @@ const ContestGradeFields = React.memo(function ContestGradeFields({
                   ? '수정 제출'
                   : isSlice
                     ? '이 멤버 등급 제출'
-                    : '제출'}
+                    : '등급 제출'}
             </button>
             {alreadyGraded && (
               <button
@@ -633,6 +663,12 @@ const ContestParticipate: React.FC = () => {
     const unique = [...new Set(targetIds.filter(Boolean))];
     const busyKey = unique.join('|');
     if (!busyKey || scoringLockBusyRef.current) return;
+    const confirmed = window.confirm(
+      currentlyClosed
+        ? '이 무대 평가를 다시 열까요? 멤버가 등급을 다시 제출할 수 있습니다.'
+        : '이 무대 평가를 마감할까요? 너래 외에는 이 무대에 등급을 더 낼 수 없습니다.'
+    );
+    if (!confirmed) return;
     scoringLockBusyRef.current = true;
     setScoringLockBusyKey(busyKey);
     try {
@@ -1207,18 +1243,11 @@ const ContestParticipate: React.FC = () => {
                               )}
                             </div>
                             {isNerae && (
-                              <button
-                                type="button"
-                                className={`contest-participate-scoring-lock-btn${scoringClosed ? ' is-closed' : ''}`}
-                                disabled={scoringLockBusy}
-                                onClick={(event) => {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  void handleToggleScoringLock(scoringLockIds, scoringClosed);
-                                }}
-                              >
-                                {scoringLockBusy ? '저장 중...' : scoringClosed ? '채점 재개' : '이 무대 채점 마감'}
-                              </button>
+                              <ContestScoringLockControl
+                                closed={scoringClosed}
+                                busy={scoringLockBusy}
+                                onToggle={() => void handleToggleScoringLock(scoringLockIds, scoringClosed)}
+                              />
                             )}
                             {/* 곡 제목 입력 필드 */}
                             <div className="contest-participate-song-wrap">
@@ -1366,18 +1395,11 @@ const ContestParticipate: React.FC = () => {
                             )}
                           </div>
                           {isNerae && (
-                            <button
-                              type="button"
-                              className={`contest-participate-scoring-lock-btn${scoringClosed ? ' is-closed' : ''}`}
-                              disabled={scoringLockBusy}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                void handleToggleScoringLock([t.uid], scoringClosed);
-                              }}
-                            >
-                              {scoringLockBusy ? '저장 중...' : scoringClosed ? '채점 재개' : '이 무대 채점 마감'}
-                            </button>
+                            <ContestScoringLockControl
+                              closed={scoringClosed}
+                              busy={scoringLockBusy}
+                              onToggle={() => void handleToggleScoringLock([t.uid], scoringClosed)}
+                            />
                           )}
                           {/* 곡 제목 입력 필드 */}
                           <div className="contest-participate-song-wrap">

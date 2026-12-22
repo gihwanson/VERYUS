@@ -26,7 +26,8 @@ export interface NotificationData {
     | 'customer_center_reply'
     | 'email_registration'
     | 'email_re_registration'
-    | 'practice_room_stolen';
+    | 'practice_room_stolen'
+    | 'mentor_approval_pending';
   toUid: string;
   /** 알림을 보낸 사람의 uid (있으면 자기 자신에게 보내기 방지에 사용) */
   fromUid?: string;
@@ -86,6 +87,10 @@ export class NotificationService {
 
     if (type === 'practice_room_stolen') {
       return '/practice-room-booking';
+    }
+
+    if (type === 'mentor_approval_pending') {
+      return '/mentors';
     }
 
     if (type === 'grade_fx_unlock') {
@@ -248,7 +253,8 @@ export class NotificationService {
       customer_center_reply: '고객센터에서 답변이 도착했습니다.',
       email_registration: '새 회원 가입 이력이 등록되었습니다.',
       email_re_registration: '이전에 사용된 이메일로 재가입이 감지되었습니다.',
-      practice_room_stolen: '연습실 대기 예약이 우선권에 의해 변경되었습니다.'
+      practice_room_stolen: '연습실 대기 예약이 우선권에 의해 변경되었습니다.',
+      mentor_approval_pending: '멘토·멘티 승인 대기가 있습니다.'
     };
     return messages[type] || '새 알림이 있습니다.';
   }
@@ -833,6 +839,38 @@ export class NotificationService {
       });
     } catch (e) {
       console.error('등급 승인 결과 알림 실패:', e);
+    }
+  }
+
+  /** 멘토·멘티가 서로 수락해 너래 승인 대기가 생겼을 때 알림 */
+  static async notifyNeraeOfMentorApproval(params: {
+    menteeNickname: string;
+    mentorNickname: string;
+    requestId: string;
+  }): Promise<void> {
+    const { menteeNickname, mentorNickname, requestId } = params;
+    try {
+      const neraeSnap = await getDocs(
+        query(collection(db, 'users'), where('nickname', '==', '너래'))
+      );
+      const message = `멘티 ${menteeNickname} · 멘토 ${mentorNickname} 짝이 서로 수락했습니다. 멘토·멘티의 승인 대기에서 확인해 주세요.`;
+      await Promise.all(
+        neraeSnap.docs.map(async (userDoc) => {
+          const toUid = userDoc.id;
+          if (!toUid) return;
+          await this.createNotification({
+            type: 'mentor_approval_pending',
+            toUid,
+            fromNickname: menteeNickname,
+            postId: requestId,
+            postTitle: '멘토·멘티 승인',
+            message,
+            route: '/mentors',
+          });
+        })
+      );
+    } catch (error) {
+      console.error('멘토 승인 대기 알림(너래) 전송 실패:', error);
     }
   }
 
