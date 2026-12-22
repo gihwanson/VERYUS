@@ -148,9 +148,16 @@ export type MentorMonthTerms = {
   timesPerMonth: number;
   monthlyPrice: number;
   courtesy?: 'coffee' | 'free';
+  topic?: string;
 };
 
 const MAX_MONTHLY_PRICE = 5_000_000;
+export const MAX_MENTOR_TOPIC_LENGTH = 80;
+
+export function normalizeMentorTopic(raw: unknown) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\s+/g, ' ');
+}
 
 export function parseMentorMonthTerms(raw: unknown): MentorMonthTerms | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -158,15 +165,23 @@ export function parseMentorMonthTerms(raw: unknown): MentorMonthTerms | null {
   const timesPerMonth = Number(data.timesPerMonth);
   const monthlyPrice = Number(data.monthlyPrice);
   const courtesy = data.courtesy === 'coffee' || data.courtesy === 'free' ? data.courtesy : undefined;
+  const topic = normalizeMentorTopic(data.topic);
   if (!Number.isInteger(timesPerMonth) || timesPerMonth < 1 || timesPerMonth > 30) return null;
-  if (courtesy) return { timesPerMonth, monthlyPrice: 0, courtesy };
+  if (topic.length > MAX_MENTOR_TOPIC_LENGTH) return null;
+  const topicField = topic ? { topic } : {};
+  if (courtesy) return { timesPerMonth, monthlyPrice: 0, courtesy, ...topicField };
   if (!Number.isInteger(monthlyPrice) || monthlyPrice < 0 || monthlyPrice > MAX_MONTHLY_PRICE) return null;
-  return { timesPerMonth, monthlyPrice };
+  return { timesPerMonth, monthlyPrice, ...topicField };
 }
 
 function assertMentorMonthTerms(terms: MentorMonthTerms) {
   if (!parseMentorMonthTerms(terms)) {
     throw new Error('한 달 횟수는 1회부터 30회, 금액은 0원부터 500만 원까지 입력할 수 있습니다.');
+  }
+  const topic = normalizeMentorTopic(terms.topic);
+  if (!topic) throw new Error('어떤 부분을 가르치고 배우는지 적어 주세요.');
+  if (topic.length > MAX_MENTOR_TOPIC_LENGTH) {
+    throw new Error(`소개는 ${MAX_MENTOR_TOPIC_LENGTH}자까지 적을 수 있습니다.`);
   }
 }
 
@@ -184,7 +199,10 @@ export async function setMentorSeeking(uid: string, on: boolean, terms?: MentorM
     if (active) throw new Error('멘토가 있는 동안에는 멘토 찾기 목록에 올라갈 수 없습니다.');
     if (!terms) throw new Error('한 달 횟수와 한 달 금액을 입력해 주세요.');
     assertMentorMonthTerms(terms);
-    await updateDoc(doc(db, 'users', uid), { mentorSeeking: true, mentorSeekTerms: terms });
+    await updateDoc(doc(db, 'users', uid), {
+      mentorSeeking: true,
+      mentorSeekTerms: { ...terms, topic: normalizeMentorTopic(terms.topic) },
+    });
     return;
   }
   await updateDoc(doc(db, 'users', uid), { mentorSeeking: false });
@@ -196,7 +214,10 @@ export async function setMentorOffering(uid: string, on: boolean, terms?: Mentor
   if (on) {
     if (!terms) throw new Error('한 달 횟수와 한 달 금액을 입력해 주세요.');
     assertMentorMonthTerms(terms);
-    await updateDoc(doc(db, 'users', uid), { mentorOffering: true, mentorOfferTerms: terms });
+    await updateDoc(doc(db, 'users', uid), {
+      mentorOffering: true,
+      mentorOfferTerms: { ...terms, topic: normalizeMentorTopic(terms.topic) },
+    });
     return;
   }
   await updateDoc(doc(db, 'users', uid), { mentorOffering: false });

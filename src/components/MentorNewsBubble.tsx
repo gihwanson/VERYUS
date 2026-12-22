@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MENTOR_ACTIVITIES, NERAE_TEST_PAIR_ID } from '../utils/mentorActivity';
+import { parseMentorMonthTerms } from '../utils/mentorMentorship';
 import './MentorNewsBubble.css';
 
 const HIDDEN_PAIR_IDS = new Set(['example', NERAE_TEST_PAIR_ID]);
@@ -18,6 +19,7 @@ type LatestActivity = {
 type ListedMember = {
   uid: string;
   nickname: string;
+  topic: string;
 };
 
 function shortActivityDate(isoDate: string) {
@@ -51,20 +53,27 @@ function latestPublicActivity(
 }
 
 function listedMembers(
-  docs: Array<{ id: string; data: () => Record<string, unknown> }>
+  docs: Array<{ id: string; data: () => Record<string, unknown> }>,
+  termsKey: 'mentorSeekTerms' | 'mentorOfferTerms'
 ): ListedMember[] {
   return docs
-    .map((item) => ({
-      uid: item.id,
-      nickname: String(item.data().nickname || '').trim(),
-    }))
+    .map((item) => {
+      const data = item.data();
+      return {
+        uid: item.id,
+        nickname: String(data.nickname || '').trim(),
+        topic: parseMentorMonthTerms(data[termsKey])?.topic || '',
+      };
+    })
     .filter((item) => item.nickname)
     .sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko'));
 }
 
 function memberNames(members: ListedMember[]) {
   if (members.length === 0) return '아직 없습니다';
-  return members.map((item) => item.nickname).join(', ');
+  return members
+    .map((item) => (item.topic ? `${item.nickname} · ${item.topic}` : item.nickname))
+    .join(', ');
 }
 
 const MentorNewsBubble: React.FC = () => {
@@ -83,12 +92,12 @@ const MentorNewsBubble: React.FC = () => {
   useEffect(() => {
     const unsubSeeking = onSnapshot(
       query(collection(db, 'users'), where('mentorSeeking', '==', true)),
-      (snap) => setSeeking(listedMembers(snap.docs)),
+      (snap) => setSeeking(listedMembers(snap.docs, 'mentorSeekTerms')),
       () => setSeeking([])
     );
     const unsubOffering = onSnapshot(
       query(collection(db, 'users'), where('mentorOffering', '==', true)),
-      (snap) => setOffering(listedMembers(snap.docs)),
+      (snap) => setOffering(listedMembers(snap.docs, 'mentorOfferTerms')),
       () => setOffering([])
     );
     return () => {

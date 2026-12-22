@@ -16,6 +16,8 @@ import {
   setMentorOffering,
   setMentorSeeking,
   formatMentorMonthTerms,
+  MAX_MENTOR_TOPIC_LENGTH,
+  normalizeMentorTopic,
   parseMentorMonthTerms,
   withdrawMentorAcceptance,
   type MentorMonthTerms,
@@ -108,6 +110,8 @@ const MentorBoard: React.FC = () => {
   const [offerPrice, setOfferPrice] = useState('');
   const [seekCoffee, setSeekCoffee] = useState(false);
   const [offerFree, setOfferFree] = useState(false);
+  const [seekTopic, setSeekTopic] = useState('');
+  const [offerTopic, setOfferTopic] = useState('');
   const [seeking, setSeeking] = useState<ListedUser[]>([]);
   const [offering, setOffering] = useState<ListedUser[]>([]);
   const [nickname, setNickname] = useState('');
@@ -385,6 +389,7 @@ const MentorBoard: React.FC = () => {
     setSeekTimes(String(me.seekTerms?.timesPerMonth || 1));
     setSeekCoffee(me.seekTerms?.courtesy === 'coffee');
     setSeekPrice(me.seekTerms && me.seekTerms.courtesy !== 'coffee' ? String(me.seekTerms.monthlyPrice) : '');
+    setSeekTopic(me.seekTerms?.topic || '');
     setSeekFormOpen(true);
     setOfferFormOpen(false);
   };
@@ -394,6 +399,7 @@ const MentorBoard: React.FC = () => {
     setOfferTimes(String(me.offerTerms?.timesPerMonth || 1));
     setOfferFree(me.offerTerms?.courtesy === 'free');
     setOfferPrice(me.offerTerms && me.offerTerms.courtesy !== 'free' ? String(me.offerTerms.monthlyPrice) : '');
+    setOfferTopic(me.offerTerms?.topic || '');
     setOfferFormOpen(true);
     setSeekFormOpen(false);
   };
@@ -402,11 +408,14 @@ const MentorBoard: React.FC = () => {
     if (!me) return;
     const timesPerMonth = Number(seekTimes);
     const monthlyPrice = seekCoffee ? 0 : Number(digitsOnly(seekPrice));
+    const topic = normalizeMentorTopic(seekTopic);
     void run(async () => {
       await setMentorSeeking(
         me.uid,
         true,
-        seekCoffee ? { timesPerMonth, monthlyPrice: 0, courtesy: 'coffee' } : { timesPerMonth, monthlyPrice }
+        seekCoffee
+          ? { timesPerMonth, monthlyPrice: 0, courtesy: 'coffee', topic }
+          : { timesPerMonth, monthlyPrice, topic }
       );
       setSeekFormOpen(false);
     }, me.seeking ? '멘토 찾기 조건을 바꿨습니다.' : '멘토 찾기 목록에 올렸습니다.');
@@ -416,11 +425,14 @@ const MentorBoard: React.FC = () => {
     if (!me) return;
     const timesPerMonth = Number(offerTimes);
     const monthlyPrice = offerFree ? 0 : Number(digitsOnly(offerPrice));
+    const topic = normalizeMentorTopic(offerTopic);
     void run(async () => {
       await setMentorOffering(
         me.uid,
         true,
-        offerFree ? { timesPerMonth, monthlyPrice: 0, courtesy: 'free' } : { timesPerMonth, monthlyPrice }
+        offerFree
+          ? { timesPerMonth, monthlyPrice: 0, courtesy: 'free', topic }
+          : { timesPerMonth, monthlyPrice, topic }
       );
       setOfferFormOpen(false);
     }, me.offering ? '멘티 받기 조건을 바꿨습니다.' : '멘티 받기 목록에 올렸습니다.');
@@ -849,6 +861,16 @@ const MentorBoard: React.FC = () => {
           >
             <p>멘토를 찾을 때 보이는 조건입니다. 금액은 한 달 기준입니다.</p>
             <label>
+              어떤 부분을 배우고 싶나요
+              <textarea
+                rows={2}
+                maxLength={MAX_MENTOR_TOPIC_LENGTH}
+                placeholder="예: 비트박스 배우고 싶어요"
+                value={seekTopic}
+                onChange={(event) => setSeekTopic(event.target.value)}
+              />
+            </label>
+            <label>
               한 달에 몇 번
               <input
                 type="number"
@@ -891,7 +913,7 @@ const MentorBoard: React.FC = () => {
               </label>
             )}
             <div className="mentor-terms-form-actions">
-              <button className="mentor-btn" type="submit" disabled={busy || (!seekCoffee && seekPrice === '')}>
+              <button className="mentor-btn" type="submit" disabled={busy || !normalizeMentorTopic(seekTopic) || (!seekCoffee && seekPrice === '')}>
                 {me?.seeking ? '조건 저장' : '목록에 올리기'}
               </button>
               <button type="button" className="mentor-text-btn" onClick={() => setSeekFormOpen(false)}>
@@ -909,6 +931,16 @@ const MentorBoard: React.FC = () => {
             }}
           >
             <p>멘티를 받을 때 보이는 조건입니다. 금액은 한 달 기준입니다.</p>
+            <label>
+              어떤 부분을 가르치나요
+              <textarea
+                rows={2}
+                maxLength={MAX_MENTOR_TOPIC_LENGTH}
+                placeholder="예: 비트박스 쉽게 가르쳐드립니다~~"
+                value={offerTopic}
+                onChange={(event) => setOfferTopic(event.target.value)}
+              />
+            </label>
             <label>
               한 달에 몇 번
               <input
@@ -952,7 +984,7 @@ const MentorBoard: React.FC = () => {
               </label>
             )}
             <div className="mentor-terms-form-actions">
-              <button className="mentor-btn" type="submit" disabled={busy || (!offerFree && offerPrice === '')}>
+              <button className="mentor-btn" type="submit" disabled={busy || !normalizeMentorTopic(offerTopic) || (!offerFree && offerPrice === '')}>
                 {me?.offering ? '조건 저장' : '목록에 올리기'}
               </button>
               <button type="button" className="mentor-text-btn" onClick={() => setOfferFormOpen(false)}>
@@ -1089,6 +1121,7 @@ const MentorBoard: React.FC = () => {
                     {person.nickname}
                     <MentorGradeMark user={person} />
                   </Link>
+                  {person.seekTerms?.topic && <p className="mentor-topic">{person.seekTerms.topic}</p>}
                   <p className={`mentor-terms${person.seekTerms ? '' : ' is-empty'}`}>
                     {person.seekTerms ? formatMentorMonthTerms(person.seekTerms) : '조건 미입력'}
                   </p>
@@ -1138,6 +1171,7 @@ const MentorBoard: React.FC = () => {
                     {person.nickname}
                     <MentorGradeMark user={person} />
                   </Link>
+                  {person.offerTerms?.topic && <p className="mentor-topic">{person.offerTerms.topic}</p>}
                   <p className={`mentor-terms${person.offerTerms ? '' : ' is-empty'}`}>
                     {person.offerTerms ? formatMentorMonthTerms(person.offerTerms) : '조건 미입력'}
                   </p>
