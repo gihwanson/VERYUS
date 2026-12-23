@@ -59,8 +59,10 @@ const SetListNotebook: React.FC = () => {
     user?.nickname || '',
     user?.uid || '',
     loading,
-    user?.role,
-    sessionUser?.grade
+    sessionUser?.role ?? user?.role,
+    sessionUser?.grade,
+    sessionUser?.createdAtMs,
+    sessionUser?.approvedSongCount
   );
 
   const goToPerformView = useCallback(() => {
@@ -158,7 +160,10 @@ const SetListNotebook: React.FC = () => {
           submissionsState={submissionsState}
           userNickname={user?.nickname || ''}
           userUid={user?.uid}
-          userRole={user?.role}
+          userRole={sessionUser?.role ?? user?.role}
+          userGrade={sessionUser?.grade}
+          createdAtMs={sessionUser?.createdAtMs}
+          approvedSongCount={sessionUser?.approvedSongCount}
         />
       );
     }
@@ -168,7 +173,10 @@ const SetListNotebook: React.FC = () => {
           activeSetList={activeSetList}
           userNickname={user?.nickname || ''}
           userUid={user?.uid}
-          userRole={user?.role}
+          userRole={sessionUser?.role ?? user?.role}
+          userGrade={sessionUser?.grade}
+          createdAtMs={sessionUser?.createdAtMs}
+          approvedSongCount={sessionUser?.approvedSongCount}
           canManage={canManageCurrent}
         />
       );
@@ -181,7 +189,10 @@ const SetListNotebook: React.FC = () => {
           canManage={canManageCurrent}
           userUid={user?.uid}
           userNickname={user?.nickname}
-          userRole={user?.role}
+          userRole={sessionUser?.role ?? user?.role}
+          userGrade={sessionUser?.grade}
+          createdAtMs={sessionUser?.createdAtMs}
+          approvedSongCount={sessionUser?.approvedSongCount}
         />
       );
     }

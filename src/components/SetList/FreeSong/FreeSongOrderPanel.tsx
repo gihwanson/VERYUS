@@ -23,6 +23,9 @@ interface FreeSongOrderPanelProps {
   userNickname: string;
   userUid?: string;
   userRole?: string | null;
+  userGrade?: string | null;
+  createdAtMs?: number | null;
+  approvedSongCount?: number | null;
   canManage: boolean;
 }
 
@@ -49,6 +52,9 @@ const FreeSongOrderPanel: React.FC<FreeSongOrderPanelProps> = ({
   userNickname,
   userUid,
   userRole,
+  userGrade,
+  createdAtMs,
+  approvedSongCount,
   canManage,
 }) => {
   const {
@@ -65,6 +71,9 @@ const FreeSongOrderPanel: React.FC<FreeSongOrderPanelProps> = ({
     uid: userUid,
     nickname: userNickname,
     role: userRole,
+    grade: userGrade,
+    createdAtMs,
+    approvedSongCount,
   });
   const [manualKind, setManualKind] = useState<FreeSongManualLineupKind>('other');
   const [manualTitle, setManualTitle] = useState('');

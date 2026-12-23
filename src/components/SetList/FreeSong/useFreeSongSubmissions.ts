@@ -79,7 +79,9 @@ export function useFreeSongSubmissions(
   userUid: string,
   setlistLoading: boolean,
   userRole?: string | null,
-  userGrade?: string | null
+  userGrade?: string | null,
+  createdAtMs?: number | null,
+  approvedSongCount?: number | null
 ) {
   const [approvedSongs, setApprovedSongs] = useState<ApprovedSong[]>([]);
   const [approvedSongsLoading, setApprovedSongsLoading] = useState(false);
@@ -592,7 +594,14 @@ export function useFreeSongSubmissions(
   const rejectSubmission = useCallback(
     async (submission: FreeSongSubmission, rejectedBy: string) => {
       if (!setlistId || !activeSetList) return false;
-      if (!canManageBuskingSession(activeSetList, { uid: userUid, nickname: normalizedNickname, role: userRole })) {
+      if (!canManageBuskingSession(activeSetList, {
+        uid: userUid,
+        nickname: normalizedNickname,
+        role: userRole,
+        grade: userGrade,
+        createdAtMs,
+        approvedSongCount,
+      })) {
         alert('본인이 연 버스킹 세션만 수정할 수 있습니다. 리더·너래만 다른 세션을 관리할 수 있습니다.');
         return false;
       }
@@ -632,7 +641,7 @@ export function useFreeSongSubmissions(
       if (result === 'busy') return false;
       return result;
     },
-    [setlistId, activeSetList, withLoading, userUid, normalizedNickname, userRole]
+    [setlistId, activeSetList, withLoading, userUid, normalizedNickname, userRole, userGrade, createdAtMs, approvedSongCount]
   );
 
   const dismissRejectedSubmission = useCallback(

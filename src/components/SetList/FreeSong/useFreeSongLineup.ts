@@ -108,30 +108,36 @@ export function useFreeSongLineup(
       if (!setlistId) return false;
       if (!requireSessionManager()) return false;
       return withLoading(async () => {
-        const ok = await mutateSetlistFreeSong(setlistId, (state) => {
-          if (state.lineup.some((item) => item.submissionId === submission.id)) return null;
-          const fresh = state.submissions.find((s) => s.id === submission.id);
-          const lyrics = (fresh?.lyrics ?? submission.lyrics ?? '').trim();
-          const kind = fresh?.kind === 'duetProposal' || submission.kind === 'duetProposal'
-            ? 'duetProposal' as const
-            : undefined;
-          const next = [
-            ...state.lineup,
-            {
-              submissionId: submission.id,
-              approvedSongId: submission.approvedSongId,
-              title: submission.title,
-              members: submission.members,
-              submittedBy: submission.submittedBy,
-              order: state.lineup.length,
-              ...(kind ? { kind } : {}),
-              ...(lyrics ? { lyrics } : {}),
-            },
-          ];
-          return { freeSongLineup: normalizeLineup(next) };
-        });
-        if (!ok) alert('이미 순서에 추가된 곡입니다.');
-        return ok;
+        try {
+          const ok = await mutateSetlistFreeSong(setlistId, (state) => {
+            if (state.lineup.some((item) => item.submissionId === submission.id)) return null;
+            const fresh = state.submissions.find((s) => s.id === submission.id);
+            const lyrics = (fresh?.lyrics ?? submission.lyrics ?? '').trim();
+            const kind = fresh?.kind === 'duetProposal' || submission.kind === 'duetProposal'
+              ? 'duetProposal' as const
+              : undefined;
+            const next = [
+              ...state.lineup,
+              {
+                submissionId: submission.id,
+                approvedSongId: submission.approvedSongId,
+                title: submission.title,
+                members: submission.members,
+                submittedBy: submission.submittedBy,
+                order: state.lineup.length,
+                ...(kind ? { kind } : {}),
+                ...(lyrics ? { lyrics } : {}),
+              },
+            ];
+            return { freeSongLineup: normalizeLineup(next) };
+          });
+          if (!ok) alert('이미 순서에 추가된 곡입니다.');
+          return ok;
+        } catch (error) {
+          console.error('자유곡 선택 실패:', error);
+          alert('곡 선택에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+          return false;
+        }
       });
     },
     [setlistId, withLoading, requireSessionManager]

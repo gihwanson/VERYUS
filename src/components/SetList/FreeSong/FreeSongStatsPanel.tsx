@@ -18,6 +18,9 @@ interface FreeSongStatsPanelProps {
   userUid?: string;
   userNickname?: string;
   userRole?: string | null;
+  userGrade?: string | null;
+  createdAtMs?: number | null;
+  approvedSongCount?: number | null;
 }
 
 function songMeta(song: CompletedMemberSong, showSession: boolean): string {
@@ -81,12 +84,18 @@ const FreeSongStatsPanel: React.FC<FreeSongStatsPanelProps> = ({
   userUid,
   userNickname,
   userRole,
+  userGrade,
+  createdAtMs,
+  approvedSongCount,
 }) => {
   const { globalStats, loading: globalLoading } = useGlobalFreeSongStats();
   const { actionLoading, resetSessionStats } = useFreeSongLineup(activeSetList?.id, activeSetList, {
     uid: userUid,
     nickname: userNickname,
     role: userRole,
+    grade: userGrade,
+    createdAtMs,
+    approvedSongCount,
   });
 
   const [confirmReset, setConfirmReset] = useState(false);

@@ -11,6 +11,9 @@ interface FreeSongAdminPanelProps {
   userNickname: string;
   userUid?: string;
   userRole?: string | null;
+  userGrade?: string | null;
+  createdAtMs?: number | null;
+  approvedSongCount?: number | null;
 }
 
 const FreeSongAdminPanel: React.FC<FreeSongAdminPanelProps> = ({
@@ -19,12 +22,22 @@ const FreeSongAdminPanel: React.FC<FreeSongAdminPanelProps> = ({
   userNickname,
   userUid,
   userRole,
+  userGrade,
+  createdAtMs,
+  approvedSongCount,
 }) => {
   const { activeSubmissions, loading, actionLoading: submitActionLoading, rejectSubmission } = submissionsState;
   const { actionLoading: lineupActionLoading, addToLineup, normalizeLineup } = useFreeSongLineup(
     activeSetList?.id,
     activeSetList,
-    { uid: userUid, nickname: userNickname, role: userRole }
+    {
+      uid: userUid,
+      nickname: userNickname,
+      role: userRole,
+      grade: userGrade,
+      createdAtMs,
+      approvedSongCount,
+    }
   );
 
   const [pendingRejectId, setPendingRejectId] = useState<string | null>(null);
@@ -56,10 +69,6 @@ const FreeSongAdminPanel: React.FC<FreeSongAdminPanelProps> = ({
     setPendingRejectId(null);
     const ok = await addToLineup(submission, lineup);
     if (ok === 'busy') return;
-    if (ok === false) {
-      // already-added alert is handled inside addToLineup for MUTATION_REJECTED;
-      // network failures stay silent only when already covered — show fallback if needed
-    }
   };
 
   const handleRejectSubmission = async (submission: FreeSongSubmission) => {
