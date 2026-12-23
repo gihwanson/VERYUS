@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MENTOR_ACTIVITIES, NERAE_TEST_PAIR_ID } from '../utils/mentorActivity';
-import { parseMentorMonthTerms } from '../utils/mentorMentorship';
 import './MentorNewsBubble.css';
 
 const HIDDEN_PAIR_IDS = new Set(['example', NERAE_TEST_PAIR_ID]);
@@ -19,7 +18,6 @@ type LatestActivity = {
 type ListedMember = {
   uid: string;
   nickname: string;
-  topic: string;
 };
 
 function shortActivityDate(isoDate: string) {
@@ -53,27 +51,22 @@ function latestPublicActivity(
 }
 
 function listedMembers(
-  docs: Array<{ id: string; data: () => Record<string, unknown> }>,
-  termsKey: 'mentorSeekTerms' | 'mentorOfferTerms'
+  docs: Array<{ id: string; data: () => Record<string, unknown> }>
 ): ListedMember[] {
   return docs
-    .map((item) => {
-      const data = item.data();
-      return {
-        uid: item.id,
-        nickname: String(data.nickname || '').trim(),
-        topic: parseMentorMonthTerms(data[termsKey])?.topic || '',
-      };
-    })
+    .map((item) => ({
+      uid: item.id,
+      nickname: String(item.data().nickname || '').trim(),
+    }))
     .filter((item) => item.nickname)
     .sort((a, b) => a.nickname.localeCompare(b.nickname, 'ko'));
 }
 
 function memberNames(members: ListedMember[]) {
   if (members.length === 0) return '아직 없습니다';
-  return members
-    .map((item) => (item.topic ? `${item.nickname} · ${item.topic}` : item.nickname))
-    .join(', ');
+  const names = members.map((item) => item.nickname);
+  if (names.length <= 4) return names.join(', ');
+  return `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}명`;
 }
 
 const MentorNewsBubble: React.FC = () => {
@@ -92,12 +85,12 @@ const MentorNewsBubble: React.FC = () => {
   useEffect(() => {
     const unsubSeeking = onSnapshot(
       query(collection(db, 'users'), where('mentorSeeking', '==', true)),
-      (snap) => setSeeking(listedMembers(snap.docs, 'mentorSeekTerms')),
+      (snap) => setSeeking(listedMembers(snap.docs)),
       () => setSeeking([])
     );
     const unsubOffering = onSnapshot(
       query(collection(db, 'users'), where('mentorOffering', '==', true)),
-      (snap) => setOffering(listedMembers(snap.docs, 'mentorOfferTerms')),
+      (snap) => setOffering(listedMembers(snap.docs)),
       () => setOffering([])
     );
     return () => {
@@ -116,7 +109,7 @@ const MentorNewsBubble: React.FC = () => {
           className="mentor-news-bubble__row"
           to={showingActivity && latest ? `/mentors/activity/${latest.pairId}` : '/mentors'}
         >
-          <span className="mentor-news-bubble__label">활동 기록</span>
+          <span className="mentor-news-bubble__label">멘토&멘티 활동기록</span>
           <span className="mentor-news-bubble__text">
             {showingActivity && latest
               ? `${latest.mentorNickname} · ${latest.menteeNickname}, ${dateLabel} 기록`

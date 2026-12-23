@@ -56,12 +56,16 @@
 }
 
 .mentor-news-bubble__text {
-  display: block;
+  display: -webkit-box;
   color: #2c2416;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.4;
   word-break: keep-all;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .mentor-news-bubble__hint {
