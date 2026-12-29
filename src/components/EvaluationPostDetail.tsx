@@ -812,12 +812,11 @@ const EvaluationPostDetail: React.FC = () => {
                               <div style={{ textAlign: 'center', fontSize: '1.05rem', color: '#334155', fontWeight: 700, marginBottom: 4 }}>
                                 {formatMemberVotePassRate(post.memberVotes)}
                               </div>
-                              <div style={{ textAlign: 'center', fontSize: '0.9rem', color: '#64748B', marginBottom: 8 }}>
-                                {total > 0
-                                  ? `좋아요 ${pass}표 · 아쉬워요 ${fail}표`
-                                  : '마감 때까지 들어온 표가 없어요'}
-                                {myVote ? ` · 나는 ${myVote === 'pass' ? '좋아요' : '아쉬워요'}` : ''}
-                              </div>
+                              {myVote ? (
+                                <div style={{ textAlign: 'center', fontSize: '0.9rem', color: '#64748B', marginBottom: 8 }}>
+                                  나는 {myVote === 'pass' ? '좋아요' : '아쉬워요'}
+                                </div>
+                              ) : null}
                             </>
                           ) : isJudge ? (
                             <div style={{ textAlign: 'center', fontSize: '0.92rem', color: '#64748B', marginBottom: 8 }}>
