@@ -13,6 +13,7 @@ import {
 } from '../utils/contestParticipant';
 import {
   CONTEST_ASSIGNABLE_GRADES,
+  CONTEST_ASSIGNABLE_GRADE_DESCRIPTIONS,
   contestAssignableGradeLabel,
   contestGradeFromStoredVote,
   normalizeContestAssignedGrade,
@@ -102,23 +103,19 @@ function ContestScoringLockControl({
   onToggle: () => void;
 }) {
   return (
-    <div className="contest-participate-scoring-lock">
-      <button
-        type="button"
-        className={`contest-participate-scoring-lock-btn${closed ? ' is-closed' : ''}`}
-        disabled={busy}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onToggle();
-        }}
-      >
-        {busy ? '저장 중...' : closed ? '멤버 평가 다시 열기' : '멤버 평가 마감'}
-      </button>
-      <p className="contest-participate-scoring-lock-hint">
-        너래만 보입니다. 다른 멤버가 이 무대에 등급을 더 내지 못하게 합니다.
-      </p>
-    </div>
+    <button
+      type="button"
+      className={`contest-participate-scoring-lock-btn${closed ? ' is-closed' : ''}`}
+      disabled={busy}
+      title={closed ? '멤버가 다시 등급을 낼 수 있게 엽니다' : '다른 멤버가 이 무대에 등급을 더 내지 못하게 합니다'}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onToggle();
+      }}
+    >
+      {busy ? '저장 중...' : closed ? '다시 열기' : '평가 마감'}
+    </button>
   );
 }
 
@@ -126,23 +123,38 @@ const ContestGradePicker: React.FC<{
   value: string;
   disabled?: boolean;
   onChange: (grade: string) => void;
-}> = ({ value, disabled, onChange }) => (
-  <div className="contest-grade-picker" role="group" aria-label="부여할 등급">
-    {CONTEST_ASSIGNABLE_GRADES.map((emoji) => (
-      <button
-        key={emoji}
-        type="button"
-        className={value === emoji ? 'contest-grade-picker-btn is-on' : 'contest-grade-picker-btn'}
-        aria-pressed={value === emoji}
-        disabled={disabled}
-        onClick={() => onChange(emoji)}
-      >
-        <span aria-hidden>{emoji}</span>
-        <span>{GRADE_NAMES[emoji]}</span>
-      </button>
-    ))}
-  </div>
-);
+}> = ({ value, disabled, onChange }) => {
+  const selectedDescription = value
+    ? CONTEST_ASSIGNABLE_GRADE_DESCRIPTIONS[
+        value as (typeof CONTEST_ASSIGNABLE_GRADES)[number]
+      ]
+    : '';
+
+  return (
+    <div className="contest-grade-picker-wrap">
+      <div className="contest-grade-picker" role="group" aria-label="부여할 등급">
+        {CONTEST_ASSIGNABLE_GRADES.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            className={value === emoji ? 'contest-grade-picker-btn is-on' : 'contest-grade-picker-btn'}
+            aria-pressed={value === emoji}
+            disabled={disabled}
+            onClick={() => onChange(emoji)}
+          >
+            <span aria-hidden>{emoji}</span>
+            <span>{GRADE_NAMES[emoji]}</span>
+          </button>
+        ))}
+      </div>
+      {selectedDescription ? (
+        <p className="contest-grade-picker-desc">
+          {contestAssignableGradeLabel(value)} · {selectedDescription}
+        </p>
+      ) : null}
+    </div>
+  );
+};
 
 const ContestGradeFields = React.memo(function ContestGradeFields({
   targetId,
@@ -1235,20 +1247,24 @@ const ContestParticipate: React.FC = () => {
                                   </>
                                 );
                               })()}
-                              {alreadyGraded && (
-                                <span className="contest-participate-stage-badge">제출완료</span>
-                              )}
-                              {scoringClosed && (
-                                <span className="contest-participate-stage-badge contest-participate-stage-badge--closed">채점 마감</span>
+                              {(alreadyGraded || scoringClosed || isNerae) && (
+                                <div className="contest-participate-stage-meta">
+                                  {alreadyGraded && (
+                                    <span className="contest-participate-stage-badge">제출완료</span>
+                                  )}
+                                  {scoringClosed && (
+                                    <span className="contest-participate-stage-badge contest-participate-stage-badge--closed">채점 마감</span>
+                                  )}
+                                  {isNerae && (
+                                    <ContestScoringLockControl
+                                      closed={scoringClosed}
+                                      busy={scoringLockBusy}
+                                      onToggle={() => void handleToggleScoringLock(scoringLockIds, scoringClosed)}
+                                    />
+                                  )}
+                                </div>
                               )}
                             </div>
-                            {isNerae && (
-                              <ContestScoringLockControl
-                                closed={scoringClosed}
-                                busy={scoringLockBusy}
-                                onToggle={() => void handleToggleScoringLock(scoringLockIds, scoringClosed)}
-                              />
-                            )}
                             {/* 곡 제목 입력 필드 */}
                             <div className="contest-participate-song-wrap">
                               {isAdmin && editingSongTitle === team.id ? (
@@ -1387,20 +1403,24 @@ const ContestParticipate: React.FC = () => {
                             >
                               <ContestMemberName nickname={t.nickname} gradeByNickname={gradeByNickname} />
                             </div>
-                            {alreadyGraded && (
-                              <span className="contest-participate-stage-badge">제출완료</span>
-                            )}
-                            {scoringClosed && (
-                              <span className="contest-participate-stage-badge contest-participate-stage-badge--closed">채점 마감</span>
+                            {(alreadyGraded || scoringClosed || isNerae) && (
+                              <div className="contest-participate-stage-meta">
+                                {alreadyGraded && (
+                                  <span className="contest-participate-stage-badge">제출완료</span>
+                                )}
+                                {scoringClosed && (
+                                  <span className="contest-participate-stage-badge contest-participate-stage-badge--closed">채점 마감</span>
+                                )}
+                                {isNerae && (
+                                  <ContestScoringLockControl
+                                    closed={scoringClosed}
+                                    busy={scoringLockBusy}
+                                    onToggle={() => void handleToggleScoringLock([t.uid], scoringClosed)}
+                                  />
+                                )}
+                              </div>
                             )}
                           </div>
-                          {isNerae && (
-                            <ContestScoringLockControl
-                              closed={scoringClosed}
-                              busy={scoringLockBusy}
-                              onToggle={() => void handleToggleScoringLock([t.uid], scoringClosed)}
-                            />
-                          )}
                           {/* 곡 제목 입력 필드 */}
                           <div className="contest-participate-song-wrap">
                             {isAdmin && editingSongTitle === t.uid ? (

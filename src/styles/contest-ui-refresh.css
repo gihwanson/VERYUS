@@ -1382,46 +1382,45 @@
   background: rgba(245, 158, 11, 0.16);
 }
 
-.contest-participate-refresh .contest-participate-scoring-lock {
+.contest-participate-refresh .contest-participate-stage-meta {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin: 2px 0 8px;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .contest-participate-refresh .contest-participate-scoring-lock-btn {
   position: relative;
   z-index: 5;
   display: inline-flex;
-  width: auto;
+  align-items: center;
   margin: 0;
-  border: 1px dashed rgba(180, 83, 9, 0.55);
+  border: 0;
   background: transparent;
-  color: #92400e;
+  color: #8b7355;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 2px 2px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
   pointer-events: auto;
   font-family: inherit;
 }
 
-.contest-participate-refresh .contest-participate-scoring-lock-hint {
-  margin: 0;
-  max-width: 28rem;
-  text-align: center;
-  color: #9a3412;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.45;
+.contest-participate-refresh .contest-participate-scoring-lock-btn:hover:not(:disabled) {
+  color: #6b5344;
 }
 
 .contest-participate-refresh .contest-participate-scoring-lock-btn.is-closed {
-  border-color: rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.1);
-  color: #047857;
+  color: #3d6b4f;
+}
+
+.contest-participate-refresh .contest-participate-scoring-lock-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .contest-participate-refresh .contest-participate-scoring-closed {
@@ -1620,6 +1619,12 @@
   background: #f8fafc;
 }
 
+.contest-participate-refresh .contest-grade-picker-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .contest-participate-refresh .contest-grade-picker {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1646,6 +1651,17 @@
 .contest-participate-refresh .contest-grade-picker-btn span:first-child {
   font-size: 22px;
   line-height: 1;
+}
+
+.contest-participate-refresh .contest-grade-picker-desc {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(138, 85, 204, 0.08);
+  color: #4c1d95;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
 .contest-participate-refresh .contest-grade-picker-btn.is-on {

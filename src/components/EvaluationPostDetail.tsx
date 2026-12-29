@@ -61,6 +61,8 @@ import {
   countMemberVotes,
   ensureMemberRoundEndsAt,
   formatMemberRoundDday,
+  formatMemberVotePassRate,
+  isBuskingMemberRoundClosed,
   isBlockedFromMemberVote,
   isBuskingMemberRoundOpen,
   listMemberVotes,
@@ -804,53 +806,64 @@ const EvaluationPostDetail: React.FC = () => {
                     const voteBlock = user ? isBlockedFromMemberVote(post, user) : null;
                     return (
                       <>
-                        {isJudge ? (
-                          <div style={{ marginBottom: 12 }}>
+                        <div style={{ marginBottom: 12 }}>
+                          {isBuskingMemberRoundClosed(post) ? (
+                            <>
+                              <div style={{ textAlign: 'center', fontSize: '1.05rem', color: '#334155', fontWeight: 700, marginBottom: 4 }}>
+                                {formatMemberVotePassRate(post.memberVotes)}
+                              </div>
+                              <div style={{ textAlign: 'center', fontSize: '0.9rem', color: '#64748B', marginBottom: 8 }}>
+                                {total > 0
+                                  ? `좋아요 ${pass}표 · 아쉬워요 ${fail}표`
+                                  : '마감 때까지 들어온 표가 없어요'}
+                                {myVote ? ` · 나는 ${myVote === 'pass' ? '좋아요' : '아쉬워요'}` : ''}
+                              </div>
+                            </>
+                          ) : isJudge ? (
                             <div style={{ textAlign: 'center', fontSize: '0.92rem', color: '#64748B', marginBottom: 8 }}>
                               좋아요 {pass} · 아쉬워요 {fail}
                               {total > 0 ? ` (총 ${total}표)` : ' (아직 평가 없음)'}
                             </div>
-                            {voters.length > 0 && (
-                              <div
-                                style={{
-                                  maxHeight: 160,
-                                  overflowY: 'auto',
-                                  background: '#fff',
-                                  borderRadius: 10,
-                                  border: '1px solid #E2E8F0',
-                                  padding: '8px 10px',
-                                  fontSize: '0.84rem',
-                                }}
-                              >
-                                <div style={{ fontWeight: 700, color: '#475569', marginBottom: 6, textAlign: 'center' }}>
-                                  투표 내역 (너래·평가자 전용)
-                                </div>
-                                {voters.map((v) => (
-                                  <div
-                                    key={v.uid}
-                                    style={{
-                                      display: 'flex',
-                                      justifyContent: 'space-between',
-                                      gap: 8,
-                                      padding: '4px 2px',
-                                      borderBottom: '1px solid #F1F5F9',
-                                    }}
-                                  >
-                                    <span style={{ color: '#334155', fontWeight: 600 }}>{v.nickname}</span>
-                                    <span style={{ color: v.choice === 'pass' ? '#059669' : '#E11D48', fontWeight: 700 }}>
-                                      {v.choice === 'pass' ? '좋아요' : '아쉬워요'}
-                                    </span>
-                                  </div>
-                                ))}
+                          ) : myVote ? (
+                            <div style={{ textAlign: 'center', fontSize: '0.88rem', color: '#94A3B8', marginBottom: 10 }}>
+                              나는 {myVote === 'pass' ? '좋아요' : '아쉬워요'}를 눌렀어요
+                            </div>
+                          ) : null}
+                          {isJudge && voters.length > 0 ? (
+                            <div
+                              style={{
+                                maxHeight: 160,
+                                overflowY: 'auto',
+                                background: '#fff',
+                                borderRadius: 10,
+                                border: '1px solid #E2E8F0',
+                                padding: '8px 10px',
+                                fontSize: '0.84rem',
+                              }}
+                            >
+                              <div style={{ fontWeight: 700, color: '#475569', marginBottom: 6, textAlign: 'center' }}>
+                                투표 내역 (너래·평가자 전용)
                               </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div style={{ textAlign: 'center', fontSize: '0.88rem', color: '#94A3B8', marginBottom: 10 }}>
-                            좋아요/아쉬워요 집계는 비공개입니다
-                            {myVote ? ` · 내 평가: ${myVote === 'pass' ? '좋아요' : '아쉬워요'}` : ''}
-                          </div>
-                        )}
+                              {voters.map((v) => (
+                                <div
+                                  key={v.uid}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                    padding: '4px 2px',
+                                    borderBottom: '1px solid #F1F5F9',
+                                  }}
+                                >
+                                  <span style={{ color: '#334155', fontWeight: 600 }}>{v.nickname}</span>
+                                  <span style={{ color: v.choice === 'pass' ? '#059669' : '#E11D48', fontWeight: 700 }}>
+                                    {v.choice === 'pass' ? '좋아요' : '아쉬워요'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
                         {isBuskingMemberRoundOpen(post) ? (
                           !user ? (
                             <div style={{ textAlign: 'center', color: '#94A3B8', fontSize: '0.9rem' }}>

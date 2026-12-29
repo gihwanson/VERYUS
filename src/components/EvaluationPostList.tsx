@@ -30,6 +30,8 @@ import {
   MEMBER_FIRST_PASS_STATUS,
   formatBuskingRejectionLabel,
   formatMemberRoundDday,
+  formatMemberVotePassRate,
+  isBuskingMemberRoundClosed,
   ensureMemberRoundEndsAt,
   tryResolveExpiredMemberRound,
   type MemberVotesMap,
@@ -877,6 +879,11 @@ const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mo
                   {getEvaluationStatusLabel(post)}
                 </span>
               </div>
+              {isBuskingMemberRoundClosed(post) && (
+                <p className="eval-first-round-rate">
+                  {formatMemberVotePassRate(post.memberVotes)}
+                </p>
+              )}
             </SkinnedPostCard>
           ))
         )}
@@ -956,6 +963,11 @@ const EvaluationPostList: React.FC<{ mode?: 'evaluation' | 'feedback' }> = ({ mo
                   {getEvaluationStatusLabel(post, '평가완료')}
                 </span>
               </div>
+              {isBuskingMemberRoundClosed(post) && (
+                <p className="eval-first-round-rate">
+                  {formatMemberVotePassRate(post.memberVotes)}
+                </p>
+              )}
             </SkinnedPostCard>
           ))}
           {hiddenCompletedVisibleCount < hiddenCompletedPosts.length && (

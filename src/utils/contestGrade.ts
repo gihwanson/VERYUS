@@ -10,6 +10,25 @@ export const CONTEST_ASSIGNABLE_GRADES = [
   GRADE_SYSTEM.SUN,
 ] as const;
 
+/** 등급전에서 등급을 고를 때 등급 아래에 보여 주는 설명 */
+export const CONTEST_ASSIGNABLE_GRADE_DESCRIPTIONS: Record<
+  (typeof CONTEST_ASSIGNABLE_GRADES)[number],
+  string
+> = {
+  [GRADE_SYSTEM.APPLE]:
+    '음정·박자·호흡 등 기본기를 다져가는 단계로, 곡을 끝까지 안정적으로 부르는 연습이 더 필요한 수준',
+  [GRADE_SYSTEM.MELON]:
+    '곡을 무리 없이 끝까지 부르고 음정과 박자도 대체로 안정적이지만, 고음·호흡·감정 표현에서 아쉬움이 남는 수준',
+  [GRADE_SYSTEM.WATERMELON]:
+    '음정·박자·호흡이 안정적이라 버스킹 무대에서 듣기 편하며, 곡 해석과 개성을 더 키워가는 수준',
+  [GRADE_SYSTEM.EARTH]:
+    '기본기가 탄탄하고 곡의 분위기를 살려 불러서, 듣는 사람이 편안하게 몰입할 수 있는 수준',
+  [GRADE_SYSTEM.SATURN]:
+    '음색과 표현력이 뚜렷하고 곡을 자기 것으로 소화해 관객의 시선을 끄는, 팀 대표 무대에도 손색없는 수준',
+  [GRADE_SYSTEM.SUN]:
+    '기본기와 표현력에 더해 듣자마자 기억에 남는 자신만의 매력이 있어, 잘하는 사람들 중에서도 눈에 띄는 수준',
+};
+
 export function contestAssignableGradeLabel(emoji: string): string {
   const name = GRADE_NAMES[emoji];
   return name ? `${emoji} ${name}` : emoji;

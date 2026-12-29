@@ -167,6 +167,27 @@ export async function ensureMemberRoundEndsAt(
   return endsAt;
 }
 
+/** 버스킹 심사곡의 멤버 1차 투표가 끝났는지 */
+export function isBuskingMemberRoundClosed(
+  post: MemberRoundPostLike,
+  now = Date.now()
+): boolean {
+  if (post.category !== 'busking') return false;
+  return !isBuskingMemberRoundOpen(post, now);
+}
+
+export function getMemberVotePassRatePercent(votes?: MemberVotesMap | null): number | null {
+  const { pass, total } = countMemberVotes(votes);
+  if (total <= 0) return null;
+  return Math.round((pass / total) * 100);
+}
+
+export function formatMemberVotePassRate(votes?: MemberVotesMap | null): string {
+  const rate = getMemberVotePassRatePercent(votes);
+  if (rate == null) return '멤버 투표가 없었어요';
+  return `멤버 좋아요 ${rate}%`;
+}
+
 export function countMemberVotes(votes?: MemberVotesMap | null): {
   pass: number;
   fail: number;

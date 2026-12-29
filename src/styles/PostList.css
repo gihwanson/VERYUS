@@ -490,6 +490,14 @@
   letter-spacing: 0.02em;
 }
 
+.eval-first-round-rate {
+  margin: 0.4rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #8b7355;
+  letter-spacing: 0;
+}
+
 /* 평가게시판 — 합격/불합격 카드 강조 */
 .post-card.post-card--eval-approved {
   border-left: 4px solid #10B981;
